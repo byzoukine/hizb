@@ -86,6 +86,7 @@ struct AddPassageView: View {
     @State private var ayahs = [1, 7]
     @State private var saving = false
     @State private var failure: String?
+    @State private var choosing: Choice?
 
     private var from: Int { Quran.verse(surahs[0], ayahs[0]) }
     private var to: Int { Quran.verse(surahs[1], ayahs[1]) }
@@ -118,6 +119,12 @@ struct AddPassageView: View {
         }
         .background(theme.bg.ignoresSafeArea())
         .onAppear(perform: prefill)
+        .sheet(item: $choosing) { c in
+            ChoiceView(choice: c, surah: surahs[c.end], ayah: ayahs[c.end]) { value in
+                if c.ayah { ayahs[c.end] = value } else { choose(value, c.end) }
+            }
+            .arabic(theme)
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url):
@@ -137,19 +144,27 @@ struct AddPassageView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).foregroundStyle(theme.mut)
             HStack(spacing: 8) {
-                Picker("السورة", selection: Binding(get: { surahs[i] }, set: { choose($0, i) })) {
-                    ForEach(Quran.shared.surahs) { Text("\($0.id)  \($0.ar)").tag($0.id) }
-                }
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
-                Picker("الآية", selection: $ayahs[i]) {
-                    ForEach(1...Quran.ayahCounts[surahs[i] - 1], id: \.self) { Text("\($0)").tag($0) }
-                }
-                .id(surahs[i])
-                .frame(width: 110).frame(minHeight: 50)
-                .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
+                field("\(surahs[i])  \(Quran.shared.surahs[surahs[i] - 1].ar)", "السورة", Choice(end: i, ayah: false))
+                field("\(ayahs[i])", "الآية", Choice(end: i, ayah: true)).frame(width: 110)
             }
         }
+    }
+
+    private func field(_ text: String, _ label: String, _ choice: Choice) -> some View {
+        Button { choosing = choice } label: {
+            HStack(spacing: 6) {
+                Text(text).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(theme.mut)
+            }
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 50)
+            .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.off, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label) \(choice.end == 0 ? "من" : "إلى")")
+        .accessibilityValue(text)
     }
 
     /// Choisir la première sourate propose d'abord la sourate entière.
@@ -178,4 +193,78 @@ struct AddPassageView: View {
             saving = false
         }
     }
+}
+
+/// Ce qu'on est en train de choisir : le début ou la fin, la sourate ou l'aya.
+private struct Choice: Identifiable {
+    let end: Int
+    let ayah: Bool
+    var id: Int { end * 2 + (ayah ? 1 : 0) }
+}
+
+/// Liste des sourates, ou grille des ayas : une page qui défile normalement, ouverte sur le choix actuel.
+private struct ChoiceView: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let choice: Choice
+    let surah: Int
+    let ayah: Int
+    let pick: (Int) -> Void
+
+    private var current: Int { choice.ayah ? ayah : surah }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetTitle(text: choice.ayah ? "آية \(Quran.shared.surahs[surah - 1].ar)" : "السورة")
+                .padding(.horizontal, 20).padding(.vertical, 12)
+            ScrollViewReader { reader in
+                ScrollView {
+                    if choice.ayah { grid } else { list }
+                }
+                .onAppear { reader.scrollTo(current, anchor: .center) }
+            }
+        }
+        .background(theme.bg.ignoresSafeArea())
+    }
+
+    private var list: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Quran.shared.surahs) { s in
+                Button { choose(s.id) } label: {
+                    HStack(spacing: 14) {
+                        Text("\(s.id)").font(.ui(15)).foregroundStyle(theme.mut).frame(width: 36)
+                        Text(s.ar).font(.ui(18, bold: s.id == current))
+                        Spacer()
+                        if s.id == current { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(theme.gold) }
+                    }
+                    .frame(minHeight: 54).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+                }
+                .buttonStyle(.plain)
+                .id(s.id)
+                .accessibilityIdentifier("surah-\(s.id)")
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 30)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+            ForEach(1...Quran.ayahCounts[surah - 1], id: \.self) { n in
+                Button { choose(n) } label: {
+                    Text("\(n)").font(.ui(17, bold: n == current))
+                        .foregroundStyle(n == current ? theme.onb : theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(n == current ? AnyShapeStyle(theme.button) : AnyShapeStyle(theme.surf), in: RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .id(n)
+                .accessibilityIdentifier("ayah-\(n)")
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 30)
+    }
+
+    private func choose(_ n: Int) { pick(n); dismiss() }
 }

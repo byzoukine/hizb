@@ -5,7 +5,7 @@ struct Recitation: Codable, Identifiable, Equatable {
     let id: String
     var name: String
     var detail: String
-    /// Adresse des fichiers par verset. Vide pour une récitation importée.
+    /// Adresse des sourates entières. Vide pour une récitation importée.
     var remote: String?
 }
 
@@ -32,8 +32,10 @@ struct AppError: LocalizedError {
 @MainActor
 final class Library: ObservableObject {
     static let builtIn = Recitation(
-        id: "dossari-hafs", name: "ياسر الدوسري", detail: "رواية حفص عن عاصم، مصحف مرتل",
-        remote: "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/")
+        id: "dossari-continu", name: "ياسر الدوسري", detail: "رواية حفص عن عاصم، مصحف مرتل",
+        remote: Continuous.shared.base)
+    /// Première version : un fichier par verset, avec un blanc entre eux. Remplacée par la récitation continue.
+    private static let retired = "dossari-hafs"
     nonisolated static let audioTypes: Set<String> = ["m4a", "mp3", "aac", "wav"]
 
     @Published private(set) var recitations: [Recitation]
@@ -63,7 +65,9 @@ final class Library: ObservableObject {
         let saved = d.data(forKey: "recitations")
             .flatMap { try? JSONDecoder().decode([Recitation].self, from: $0) } ?? []
         recitations = [Self.builtIn] + saved
-        selectedID = d.string(forKey: "recitation") ?? Self.builtIn.id
+        let last = d.string(forKey: "recitation") ?? Self.builtIn.id
+        selectedID = last == Self.retired ? Self.builtIn.id : last
+        try? fm.removeItem(at: dir.appendingPathComponent(Self.retired, isDirectory: true))
         passages = d.data(forKey: "passages").flatMap { try? JSONDecoder().decode([Passage].self, from: $0) } ?? []
         scan()
     }
@@ -236,92 +240,77 @@ final class Library: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    /// Récupère tous les versets puis les réunit en un seul fichier.
-    /// Un seul verset manquant annule le hizb : rien n'est jamais sauté en silence.
+    /// Télécharge seulement la portion du hizb, par tranches, et l'écrit telle quelle : l'audio d'origine reste continu.
+    /// Une seule tranche manquante annule le hizb : rien n'est jamais sauté en silence.
     private func fetch(_ hizb: Int, base: URL, into dir: URL) async throws {
-        let fm = FileManager.default
-        let names = Quran.shared.verseFiles(hizb)
-        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let fm = FileManager.default, cut = Continuous.shared.hizbs[hizb - 1], chunk = 2_000_000
+        var pieces: [(url: URL, from: Int, to: Int, size: Int, at: Int)] = [], at = 0
+        for p in cut.parts {
+            let url = base.appendingPathComponent(String(format: "%03d.mp3", p.s))
+            for from in stride(from: p.from, to: p.to, by: chunk) {
+                let to = min(from + chunk, p.to)
+                pieces.append((url, from, to, p.size, at))
+                at += to - from
+            }
+        }
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp3")
+        guard fm.createFile(atPath: tmp.path, contents: nil) else { throw AppError("تعذر حفظ الملف.") }
         defer { try? fm.removeItem(at: tmp) }
+        let out = try FileHandle(forWritingTo: tmp)
+        defer { try? out.close() }
 
-        var finished = 0
-        try await withThrowingTaskGroup(of: Void.self) { group in
+        let total = at
+        var written = 0
+        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
             var next = 0
-            while next < min(6, names.count) {
-                let n = names[next]
-                group.addTask { try await Self.fetchVerse(n, base: base, into: tmp) }
+            while next < min(4, pieces.count) {
+                let p = pieces[next]
+                group.addTask { (p.at, try await Self.fetchBytes(p.url, p.from, p.to, size: p.size)) }
                 next += 1
             }
-            while try await group.next() != nil {
-                finished += 1
-                progress = 0.9 * Double(finished) / Double(names.count)
-                if next < names.count {
-                    let n = names[next]
-                    group.addTask { try await Self.fetchVerse(n, base: base, into: tmp) }
+            while let (offset, data) = try await group.next() {
+                try out.seek(toOffset: UInt64(offset))
+                try out.write(contentsOf: data)
+                written += data.count
+                progress = Double(written) / Double(total)
+                if next < pieces.count {
+                    let p = pieces[next]
+                    group.addTask { (p.at, try await Self.fetchBytes(p.url, p.from, p.to, size: p.size)) }
                     next += 1
                 }
             }
         }
-        let joined = tmp.appendingPathComponent("hizb.m4a")
-        let starts = try await Self.join(names.map { tmp.appendingPathComponent($0 + ".mp3") }, to: joined)
-        // La basmala d'ouverture appartient au premier verset de la sourate.
-        var marks: [Double] = [], opening: Double?
-        for (name, start) in zip(names, starts) {
-            if name.hasSuffix("000") { opening = start } else { marks.append(opening ?? start); opening = nil }
-        }
+        try out.close()
+        guard written == total else { throw AppError("الملف غير كامل.") }
         try Task.checkCancellation()
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = dir.appendingPathComponent(String(format: "%02d.m4a", hizb))
+        let dest = dir.appendingPathComponent(String(format: "%02d.mp3", hizb))
         try? fm.removeItem(at: dest)
-        try JSONEncoder().encode(marks).write(to: dir.appendingPathComponent(String(format: "%02d.json", hizb)))
-        try fm.moveItem(at: joined, to: dest)
+        try JSONEncoder().encode(cut.marks).write(to: dir.appendingPathComponent(String(format: "%02d.json", hizb)))
+        try fm.moveItem(at: tmp, to: dest)
         progress = 1
     }
 
-    nonisolated private static func fetchVerse(_ name: String, base: URL, into dir: URL) async throws {
+    /// `size` est la taille connue de la sourate : si elle a changé en ligne, les repères ne vaudraient plus rien.
+    nonisolated private static func fetchBytes(_ url: URL, _ from: Int, _ to: Int, size: Int) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.setValue("bytes=\(from)-\(to - 1)", forHTTPHeaderField: "Range")
         var attempt = 0
         while true {
             do {
-                let (file, response) = try await URLSession.shared.download(from: base.appendingPathComponent(name + ".mp3"))
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    try? FileManager.default.removeItem(at: file)
-                    throw AppError("الملف \(name) غير متوفر.")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 206, data.count == to - from else {
+                    throw AppError("الملف غير متوفر الآن.")
                 }
-                try FileManager.default.moveItem(at: file, to: dir.appendingPathComponent(name + ".mp3"))
-                return
+                guard http.value(forHTTPHeaderField: "Content-Range")?.hasSuffix("/\(size)") == true else {
+                    throw AppError("تغيّر الملف على الموقع.")
+                }
+                return data
             } catch {
                 attempt += 1
-                if attempt >= 3 || Task.isCancelled { throw error }
-                try await Task.sleep(nanoseconds: 800_000_000)
+                if attempt >= 4 || Task.isCancelled { throw error }
+                try await Task.sleep(nanoseconds: 800_000_000 * UInt64(attempt))
             }
         }
-    }
-
-    nonisolated private static func join(_ urls: [URL], to out: URL) async throws -> [Double] {
-        let mix = AVMutableComposition()
-        guard let track = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-        else { throw AppError("تعذر تجهيز الصوت.") }
-        var at = CMTime.zero
-        var starts: [Double] = []
-        for u in urls {
-            starts.append(at.seconds)
-            let asset = AVURLAsset(url: u, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-            guard let source = try await asset.loadTracks(withMediaType: .audio).first else {
-                throw AppError("تعذرت قراءة الملف \(u.lastPathComponent).")
-            }
-            let range = try await source.load(.timeRange)
-            try withExtendedLifetime(asset) { try track.insertTimeRange(range, of: source, at: at) }
-            at = CMTimeAdd(at, range.duration)
-        }
-        guard let export = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetAppleM4A)
-        else { throw AppError("تعذر تجهيز الصوت.") }
-        export.outputURL = out
-        export.outputFileType = .m4a
-        await export.export()
-        guard export.status == .completed else {
-            throw export.error ?? AppError("تعذر تجميع الحزب.")
-        }
-        return starts
     }
 }

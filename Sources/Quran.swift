@@ -37,16 +37,6 @@ struct Quran: Codable {
         return p.count == 1 ? "\(a)، من \(f.a) إلى \(l.b)" : "من \(a) \(f.a) إلى \(b) \(l.b)"
     }
 
-    /// Fichiers EveryAyah du hizb, dans l'ordre. SSS000 est la basmala d'ouverture.
-    func verseFiles(_ n: Int) -> [String] {
-        var out: [String] = []
-        for p in hizb(n).parts {
-            if p.a == 1 && p.s != 1 && p.s != 9 { out.append(String(format: "%03d000", p.s)) }
-            for v in p.a...p.b { out.append(String(format: "%03d%03d", p.s, v)) }
-        }
-        return out
-    }
-
     // MARK: Numérotation continue des versets, de 1 à 6236
 
     static let ayahCounts: [Int] = {
@@ -77,4 +67,18 @@ struct Quran: Codable {
         if a.surah != b.surah { return "من \(q[a.surah - 1].ar) \(a.ayah) إلى \(q[b.surah - 1].ar) \(b.ayah)" }
         return "\(q[a.surah - 1].ar)، " + (a.ayah == b.ayah ? "الآية \(a.ayah)" : "من \(a.ayah) إلى \(b.ayah)")
     }
+}
+
+/// Récitation continue : pour chaque hizb, les octets exacts à prendre dans les sourates entières,
+/// et l'instant où commence chaque verset.
+struct Continuous: Codable {
+    struct Part: Codable { let s: Int; let from: Int; let to: Int; let size: Int }
+    struct Cut: Codable { let parts: [Part]; let marks: [Double]; let length: Double }
+    let base: String
+    let hizbs: [Cut]
+
+    static let shared: Continuous = {
+        let url = Bundle.main.url(forResource: "dossari", withExtension: "json")!
+        return try! JSONDecoder().decode(Continuous.self, from: Data(contentsOf: url))
+    }()
 }

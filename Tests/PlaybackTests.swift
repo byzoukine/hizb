@@ -51,6 +51,17 @@ final class PlaybackTests: XCTestCase {
         }
     }
 
+    func testContinuous() {
+        let c = Continuous.shared
+        XCTAssertEqual(c.hizbs.count, 60)
+        for h in 1...60 {
+            let cut = c.hizbs[h - 1]
+            XCTAssertEqual(cut.marks.count, Quran.bounds(h).count)
+            XCTAssertEqual(cut.parts.map(\.s), Quran.shared.hizb(h).parts.map(\.s))
+            XCTAssertTrue(zip(cut.marks, cut.marks.dropFirst()).allSatisfy { $0 < $1 } && cut.marks.last! < cut.length)
+        }
+    }
+
     func testTour() {
         var t = Tour()
         t.scope = [58, 59, 60]
@@ -64,7 +75,7 @@ final class PlaybackTests: XCTestCase {
     func testDownloadPlayAndPassage() async throws {
         let library = Library(), player = Player(library: library)
         self.player = player
-        // Hizb 59 : vrai téléchargement, verset par verset.
+        // Hizb 59 : vrai téléchargement de l'audio continu.
         if library.files[59] == nil { library.download(59) }
         try await wait("téléchargement", 420) { library.files[59] != nil || library.message != nil }
         XCTAssertNil(library.message)
@@ -75,6 +86,7 @@ final class PlaybackTests: XCTestCase {
         let real = try await AVURLAsset(url: file).load(.duration).seconds
         print("ESSAI durée du hizb 59 :", real, "dernier repère :", marks.last!)
         XCTAssertGreaterThan(real, marks.last!)
+        XCTAssertEqual(real, Continuous.shared.hizbs[58].length, accuracy: 0.15)
 
         player.open(59, inTour: false)
         try await wait("lecture", 20) { player.isPlaying && player.hizb == 59 }
