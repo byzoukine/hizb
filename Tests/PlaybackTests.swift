@@ -72,6 +72,63 @@ final class PlaybackTests: XCTestCase {
         XCTAssertNil(t.next(after: 60))
     }
 
+    /// Plusieurs morceaux pour les mêmes ayas : chacun doit sortir aussi souvent que les autres.
+    func testDrawAmongSeveral() async throws {
+        let library = Library(), player = Player(library: library)
+        self.player = player
+        for p in library.passages { library.deletePassage(p) }
+        if library.files[59] == nil { library.download(59) }
+        try await wait("téléchargement", 420) { library.files[59] != nil || library.message != nil }
+        let low = Quran.bounds(59).lowerBound, high = Quran.bounds(59).upperBound
+        let from = Quran.verse(78, 6), to = Quran.verse(78, 10)
+        for count in 1...4 {
+            try await library.addPassage(try makeSound(1, level: 0.1), name: "morceau \(count)", from: from, to: to)
+            var hits: [String: Int] = [:], previous = "", same = 0
+            let rounds = 2000
+            for _ in 0..<rounds {
+                let plan = player.makePlan(59)
+                // Toutes les ayas, dans l'ordre, sans trou ni doublon.
+                XCTAssertEqual(plan.first?.from, low)
+                XCTAssertEqual(plan.last?.to, high)
+                XCTAssertTrue(zip(plan, plan.dropFirst()).allSatisfy { $0.to + 1 == $1.from })
+                let name = plan.first { $0.passage != nil }?.passage.flatMap { library.passage($0)?.name } ?? "récitation"
+                hits[name, default: 0] += 1
+                if name == previous { same += 1 }
+                previous = name
+            }
+            print("ESSAI tirage avec \(count) morceau(x) :", hits.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ", "), "| deux fois de suite :", same)
+            XCTAssertEqual(hits.count, count + 1)
+            let expected = Double(rounds) / Double(count + 1)
+            for n in hits.values { XCTAssertEqual(Double(n), expected, accuracy: 5 * expected.squareRoot()) }
+        }
+        // Un autre morceau, plus long, qui commence au même endroit, et un qui commence au milieu.
+        try await library.addPassage(try makeSound(1, level: 0.1), name: "long", from: from, to: Quran.verse(78, 20))
+        try await library.addPassage(try makeSound(1, level: 0.1), name: "milieu", from: Quran.verse(78, 8), to: Quran.verse(78, 12))
+        var seen: Set<String> = []
+        for _ in 0..<2000 {
+            let plan = player.makePlan(59)
+            XCTAssertTrue(zip(plan, plan.dropFirst()).allSatisfy { $0.to + 1 == $1.from } && plan.last?.to == high)
+            plan.compactMap { $0.passage.flatMap { library.passage($0)?.name } }.forEach { seen.insert($0) }
+        }
+        print("ESSAI morceaux qui se chevauchent, tous sortis :", seen.sorted())
+        XCTAssertEqual(seen.count, 6)
+
+        // Vraie lecture : ce qui est joué correspond au tirage.
+        var played: Set<String> = []
+        for _ in 0..<40 where played.count < 4 {
+            player.stop(); player.open(59, inTour: false)
+            try await wait("ouverture", 20) { player.hizb == 59 && player.isPlaying }
+            if let i = player.spans.firstIndex(where: { $0.piece.passage != nil }) {
+                player.seek(to: player.spans[i].start + 0.3)
+                if let name = player.currentPassage?.name { played.insert(name) }
+            }
+        }
+        print("ESSAI morceaux réellement joués :", played.sorted())
+        XCTAssertGreaterThanOrEqual(played.count, 4)
+        player.stop()
+        for p in library.passages { library.deletePassage(p) }
+    }
+
     func testDownloadPlayAndPassage() async throws {
         let library = Library(), player = Player(library: library)
         self.player = player

@@ -129,7 +129,7 @@ final class Player: NSObject, ObservableObject {
     // MARK: Composition
 
     /// Suite des morceaux d'un hizb. À chaque passage ajouté, tirage au sort entre la récitation et les enregistrements.
-    private func makePlan(_ hizb: Int, from first: Int? = nil) -> [Piece] {
+    func makePlan(_ hizb: Int, from first: Int? = nil) -> [Piece] {
         let range = Quran.bounds(hizb), cuttable = library.marks(hizb) != nil
         var v = first ?? range.lowerBound, plan: [Piece] = []
         while v <= range.upperBound {
