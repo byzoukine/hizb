@@ -2,7 +2,7 @@
 import json,os,subprocess,time,urllib.request,random,concurrent.futures as cf
 import numpy as np
 UA={'User-Agent':'Mozilla/5.0 (hizb, usage personnel)'}
-A=json.load(open('outils/mp3q.json'));B=json.load(open('outils/qdc.json'));Q=json.load(open('Resources/quran.json'))
+A=json.load(open('outils/qdc.json'));B=json.load(open('outils/mp3q.json'));Q=json.load(open('Resources/quran.json'))
 R=8000;W=80
 def req(u,h={},tries=5):
     for i in range(tries):
@@ -56,13 +56,14 @@ def verse(s,a):
     return env(req(f'https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/{s:03d}{a:03d}.mp3')[2])
 def one(s):
     a,b=A[str(s)],B[str(s)];_,hd,d=req(a['url']);assert len(d)==a['size'],(s,len(d),a['size'])
-    pos,last,rates,sk=frames(d);e=env(d);k=np.convolve(e,np.ones(5)/5,'same');m=list(a['marks'])
-    same=abs(a['length']-b['length'])<1 and not b['missing'];rows=[]
+    pos,last,rates,sk=frames(d);e=env(d);k=np.convolve(e,np.ones(5)/5,'same');m=list((b if a['missing'] else a)['marks'])
+    src=b if a['missing'] else a
+    same=abs(a['length']-b['length'])<1 and not a['missing'];rows=[]
     for i in range(1,len(m)):
         why=[]
         if (s,i+1) in starts:why.append('hizb')
         if not same or abs(m[i]-b['marks'][i])>.3:why.append('ecart')
-        if abs(a['shift'][i])>.6 or a['depth'][i]<12:why.append('doute')
+        if abs(src['shift'][i])>.6 or src['depth'][i]<12:why.append('doute')
         if not why and random.random()<.03:why.append('temoin')
         if not why:continue
         c1,end=find(e,verse(s,i),m[i],False);c2,st=find(e,verse(s,i+1),m[i],True)
@@ -73,16 +74,17 @@ def one(s):
         rows.append([s,i+1,'+'.join(why),m[i],b['marks'][i] if same else None,round(c1,3),round(c2,3),round(end,2),round(st,2),new,ok])
         if ok:m[i]=new
     top=np.percentile(e,90);on=np.where(k>top-42)[0]
-    return s,dict(marks=m,pos=pos,last=last,rates=sorted(rates),skipped=sk,first=max(0,on[0]/100-.35),stop=min(len(e)/100,on[-1]/100+.9),length=len(e)/100,size=len(d)),rows
+    return s,dict(marks=m,pos=pos,last=last,rates=rates,skipped=sk,first=max(0,on[0]/100-.35),stop=min(len(e)/100,on[-1]/100+.9),length=len(e)/100,size=len(d)),rows
 D={}
 with cf.ThreadPoolExecutor(3) as ex:
     for s,o,rows in ex.map(one,range(1,115)):D[s]=o;log+=rows
-out=[];fr=1152/44100
+os.makedirs('sortie',exist_ok=True);json.dump(log,open('sortie/controle.json','w'))
+out=[]
 for n,h in enumerate(Q['hizbs'],1):
     parts=[];marks=[];t=0.0
     for p in h['parts']:
-        o=D[p['s']];M=o['marks'];assert o['rates']==[(44100,128)] or len({r[0] for r in o['rates']})==1,(p,o['rates'])
-        f=1152/o['rates'][0][0]
+        o=D[p['s']];M=o['marks'];assert list(o['rates'])==[(44100,128,2)],(p,o['rates'])
+        f=1152/44100
         x=o['first'] if p['a']==1 else M[p['a']-1];y=o['stop'] if p['b']==len(M) else M[p['b']]
         i,j=int(x/f),min(len(o['pos']),int(round(y/f)));bi=o['pos'][i];bj=o['pos'][j] if j<len(o['pos']) else o['last']
         parts.append(dict(s=p['s'],from_=bi,to=bj,size=o['size']))
@@ -90,17 +92,17 @@ for n,h in enumerate(Q['hizbs'],1):
         t+=(j-i)*f
     out.append(dict(parts=[{'s':q['s'],'from':q['from_'],'to':q['to'],'size':q['size']} for q in parts],marks=marks,length=round(t,3)))
 os.makedirs('sortie',exist_ok=True)
-json.dump(dict(base='https://cdn.mp3quran.net/audio/yasser-dosari/r1/',hizbs=out),open('sortie/dossari.json','w'),separators=(',',':'))
+json.dump(dict(base='https://download.quranicaudio.com/quran/yasser_ad-dussary/',hizbs=out),open('sortie/dossari.json','w'),separators=(',',':'))
 json.dump(log,open('sortie/controle.json','w'))
 # Contrôle : télécharge par plages, réunit, compare la durée réelle.
 for n in (1,59,60):
     d=b'';codes=[]
     for p in out[n-1]['parts']:
-        c,hd,x=req(f"https://cdn.mp3quran.net/audio/yasser-dosari/r1/{p['s']:03d}.mp3",{'Range':f"bytes={p['from']}-{p['to']-1}"});codes.append(c);d+=x if c==206 else x[p['from']:p['to']]
+        c,hd,x=req(f"https://download.quranicaudio.com/quran/yasser_ad-dussary/{p['s']:03d}.mp3",{'Range':f"bytes={p['from']}-{p['to']-1}"});codes.append((c,hd.get('Content-Range') or hd.get('content-range')));d+=x if c==206 else x[p['from']:p['to']]
     open('/tmp/h.mp3','wb').write(d)
     r=subprocess.run(['ffmpeg','-v','warning','-i','/tmp/h.mp3','-f','null','-'],capture_output=True,text=True).stderr
     print('RAPPORT hizb',n,'codes',set(codes),'Mo',round(len(d)/1e6,1),'prévu',out[n-1]['length'],'réel',round(len(env(d))/100,2),'alertes',r.count('\n'),r[:200].replace('\n',' | '))
-print('RAPPORT formats',{tuple(map(tuple,o['rates'])) for o in D.values()},'octets hors trames',max((o['skipped'],s) for s,o in D.items()))
+print('RAPPORT formats',{tuple(o['rates']) for o in D.values()},'octets hors trames',max((o['skipped'],s) for s,o in D.items()))
 print('RAPPORT silences début max',max((round(o['first'],2),s) for s,o in D.items()),'fin max',max((round(o['length']-o['stop'],2),s) for s,o in D.items()))
 for w in ('temoin','hizb','ecart','doute'):
     r=[x for x in log if w in x[2]];print('RAPPORT',w,len(r),'confirmés',sum(x[-1] for x in r),'corrigés >0.25 s',sum(x[-1] and abs(x[9]-x[3])>.25 for x in r),'>1 s',sum(x[-1] and abs(x[9]-x[3])>1 for x in r))

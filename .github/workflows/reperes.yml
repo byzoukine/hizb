@@ -1,7 +1,7 @@
 name: Repères des ayas
 on:
   push:
-    paths: [outils/decoupe.py, outils/formats.py, .github/workflows/reperes.yml]
+    paths: [outils/decoupe.py, .github/workflows/reperes.yml]
 permissions:
   contents: write
 jobs:
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q ffmpeg >/dev/null; pip install -q numpy
-      - run: python -u outils/formats.py
+      - run: python -u outils/decoupe.py
       - if: always()
         run: |
           mkdir -p sortie && cd sortie && git init -q -b reperes && git add -A
