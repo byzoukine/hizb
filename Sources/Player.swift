@@ -75,8 +75,8 @@ final class Player: NSObject, ObservableObject {
             .flatMap { try? JSONDecoder().decode(Tour.self, from: $0) } ?? Tour()
         stats = UserDefaults.standard.data(forKey: "stats")
             .flatMap { try? JSONDecoder().decode(Stats.self, from: $0) } ?? Stats()
-        if stats.oldRounds < 0 { stats.oldRounds = tour.rounds }
         super.init()
+        if stats.oldRounds < 0 { stats.oldRounds = tour.rounds }
         audio.automaticallyWaitsToMinimizeStalling = false
         setUpRemote()
         observeAudio()
