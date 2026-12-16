@@ -55,7 +55,7 @@ struct HomeView: View {
         return VStack(spacing: 2) {
             ArchScene(tour: player.tour) { w in
                 VStack(spacing: w * 0.02) {
-                    Text("الحزب \(n)").font(.ui(19, bold: true)).foregroundStyle(theme.ink)
+                    Text("الحزب \(n)").font(.ui(24, bold: true)).foregroundStyle(theme.ink)
                     Text(surah.cal).font(.surah(w * 0.215)).foregroundStyle(theme.gold).accessibilityLabel(surah.ar)
                     Text(surah.id == quran.firstSurah(n).id ? quran.hizb(n).open : surah.open).font(.hafs(w * 0.079)).multilineTextAlignment(.center)
                         .minimumScaleFactor(0.6)

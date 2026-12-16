@@ -93,7 +93,7 @@ struct StatsView: View {
 
     private func total(_ s: Stats.Summary) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(spoken(s.seconds)).font(.ui(30, bold: true))
+            Text(spoken(s.seconds)).font(.ui(30, bold: true)).lineLimit(1).fixedSize()
             Text("المجموع").foregroundStyle(theme.mut)
             Spacer()
             if let before = s.before {
@@ -101,7 +101,7 @@ struct StatsView: View {
                 Label("\(abs(change))%", systemImage: change >= 0 ? "arrow.up" : "arrow.down")
                     .font(.ui(15, bold: true)).foregroundStyle(change >= 0 ? theme.gold : theme.red)
                     .accessibilityLabel(Text(verbatim: (change >= 0 ? "زيادة " : "نقص ") + "\(abs(change))%"))
-                Text("عن الفترة السابقة").font(.ui(12)).foregroundStyle(theme.mut)
+                Text("عن الفترة السابقة").font(.ui(12)).foregroundStyle(theme.mut).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .padding(.top, 18)

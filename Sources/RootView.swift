@@ -146,9 +146,9 @@ struct HizbRow: View {
                 ZStack {
                     Star().fill(current ? theme.gold : theme.surf)
                     Star().stroke(current || done ? theme.gold : theme.off, lineWidth: done ? 2 : 1.2)
-                    Text("\(hizb)").font(.ui(25, bold: true)).foregroundStyle(current ? theme.onb : done ? theme.gold : theme.ink)
+                    Text("\(hizb)").font(.ui(31, bold: true)).foregroundStyle(current ? theme.onb : done ? theme.gold : theme.ink)
                 }
-                .frame(width: 62, height: 62)
+                .frame(width: 74, height: 74)
                 .accessibilityLabel("الحزب \(hizb)")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Quran.shared.hizb(hizb).open).font(.hafs(21)).fixedSize(horizontal: false, vertical: true)
@@ -159,7 +159,7 @@ struct HizbRow: View {
                 status(current: current, done: done)
             }
             .padding(.vertical, 8)
-            .frame(minHeight: 88)
+            .frame(minHeight: 96)
             .background {
                 if current {
                     RoundedRectangle(cornerRadius: 20)

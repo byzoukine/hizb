@@ -5,6 +5,12 @@ final class ScreensTests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/captures/\(name).png"))
     }
 
+    /// Ferme la page du dessus : celles de derrière ont aussi leur bouton.
+    private func close(_ app: XCUIApplication) {
+        app.buttons.matching(NSPredicate(format: "label == 'إغلاق'")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        sleep(1)
+    }
+
     func testScreens() throws {
         let app = XCUIApplication()
         app.launch()
@@ -36,7 +42,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["bidayat"].firstMatch.tap(); sleep(1)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bidaya-'")).firstMatch.tap(); sleep(2)
         try shot("6c-instant")
-        app.buttons["إغلاق"].firstMatch.tap(); sleep(1)
+        close(app)
         if app.buttons["تم"].exists { app.buttons["تم"].tap(); sleep(1) }
         app.buttons.matching(identifier: "bidayat").element(boundBy: 1).tap(); sleep(1)
         try shot("6b-debuts")
@@ -62,7 +68,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["ayah-60"].tap(); sleep(1)
         XCTAssertEqual(app.buttons["choix-3"].value as? String, "60")
         try shot("7d-choisi")
-        app.buttons["إغلاق"].firstMatch.tap(); sleep(1)
+        close(app)
         for _ in 0..<4 { for t in ["الختمة", "الإحصائيات", "محفوظي", "تعديل"] { app.buttons[t].firstMatch.tap() } }
         app.buttons["الختمة"].firstMatch.tap(); sleep(1)
         app.swipeUp(); sleep(1)
@@ -77,7 +83,9 @@ final class ScreensTests: XCTestCase {
         sleep(2)
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ'")).firstMatch
         guard resume.waitForExistence(timeout: 5) else { throw XCTSkip("Aucun hizb téléchargé") }
-        resume.tap(); sleep(4)
+        resume.tap()
+        _ = app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 60)
+        sleep(2)
         try shot("9-lecteur")
         XCUIDevice.shared.press(.home); sleep(4)
         app.activate(); sleep(2)

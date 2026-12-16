@@ -105,12 +105,17 @@ final class Player: NSObject, ObservableObject {
     func makePlan(_ hizb: Int, from first: Int? = nil) -> [Piece] {
         let range = Quran.bounds(hizb), cuttable = library.marks(hizb) != nil
         var v = first ?? range.lowerBound, plan: [Piece] = []
-        while v <= range.upperBound {
-            // Sans repères de versets, seul un enregistrement du hizb entier peut remplacer la récitation.
-            let options = library.passages.flatMap { p in
-                p.segments.filter { $0.lowerBound == v && (cuttable || (v == range.lowerBound && $0.upperBound >= range.upperBound)) }
-                    .map { Piece(passage: p.id, from: v, to: $0.upperBound) }
+        // Parties de morceaux qui commencent dans ce hizb, rangées par premier verset.
+        // Sans repères de versets, seul un enregistrement du hizb entier peut remplacer la récitation.
+        var starting: [Int: [Piece]] = [:]
+        for p in library.passages {
+            for part in p.segments where range.contains(part.lowerBound) {
+                guard cuttable || (part.lowerBound == range.lowerBound && part.upperBound >= range.upperBound) else { continue }
+                starting[part.lowerBound, default: []].append(Piece(passage: p.id, from: part.lowerBound, to: part.upperBound))
             }
+        }
+        while v <= range.upperBound {
+            let options = starting[v] ?? []
             let pick = Int.random(in: 0...options.count)
             if pick < options.count {
                 plan.append(options[pick])
