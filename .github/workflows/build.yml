@@ -1,11 +1,11 @@
 name: Compiler l'app
 on:
   push:
-    paths: [Sources/**, Resources/**]
+    paths: [Sources/**, Resources/**, .github/workflows/build.yml]
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
