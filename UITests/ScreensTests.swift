@@ -27,18 +27,18 @@ final class ScreensTests: XCTestCase {
         app.buttons["إضافة مقطع"].tap(); sleep(1)
         try shot("7-ajout")
         // Les listes doivent défiler jusqu'au bout.
-        app.buttons["السورة من"].tap(); sleep(1)
+        app.buttons["choix-0"].tap(); sleep(1)
         let last = app.buttons["surah-114"]
         for _ in 0..<25 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .fast) }
         XCTAssertTrue(last.isHittable, "La liste des sourates ne défile pas")
         try shot("7b-sourates")
         for _ in 0..<25 where !(app.buttons["surah-2"].exists && app.buttons["surah-2"].isHittable) { app.swipeDown(velocity: .fast) }
         app.buttons["surah-2"].tap(); sleep(1)
-        app.buttons["الآية إلى"].tap(); sleep(1)
+        app.buttons["choix-3"].tap(); sleep(1)
         try shot("7c-ayas")
         for _ in 0..<25 where !(app.buttons["ayah-60"].exists && app.buttons["ayah-60"].isHittable) { app.swipeDown() }
         app.buttons["ayah-60"].tap(); sleep(1)
-        XCTAssertEqual(app.buttons["الآية إلى"].value as? String, "60")
+        XCTAssertEqual(app.buttons["choix-3"].value as? String, "60")
         try shot("7d-choisi")
         app.buttons["إغلاق"].firstMatch.tap(); sleep(1)
         for _ in 0..<12 { for t in ["الختمة", "الإحصائيات", "محفوظي", "تعديل"] { app.buttons[t].firstMatch.tap() } }

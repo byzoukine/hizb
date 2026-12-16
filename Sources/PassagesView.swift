@@ -163,8 +163,9 @@ struct AddPassageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(label) \(choice.end == 0 ? "من" : "إلى")")
-        .accessibilityValue(text)
+        .accessibilityLabel(Text(verbatim: label + (choice.end == 0 ? " من" : " إلى")))
+        .accessibilityIdentifier("choix-\(choice.id)")
+        .accessibilityValue(Text(verbatim: text))
     }
 
     /// Choisir la première sourate propose d'abord la sourate entière.
