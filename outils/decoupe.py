@@ -15,20 +15,26 @@ def env(d):
     raw=subprocess.run(['ffmpeg','-v','error','-i','pipe:0','-ac','1','-ar',str(R),'-f','s16le','-'],input=d,capture_output=True,check=True).stdout
     x=np.frombuffer(raw,'<i2').astype(np.float32)/32768;n=len(x)//W
     return 10*np.log10((x[:n*W].reshape(n,W)**2).mean(1)+1e-10)
-BR=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]
+BR1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];BR2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]
+def head(d,i):
+    """Longueur, fréquence, débit, canaux d'une trame couche 3, ou None."""
+    if i+4>len(d) or d[i]!=255 or d[i+1]&0xE6!=0xE2:return None
+    v=(d[i+1]>>3)&3;br=d[i+2]>>4;sr=(d[i+2]>>2)&3
+    if v==1 or not 0<br<15 or sr==3:return None
+    f=[44100,48000,32000][sr]//{3:1,2:2,0:4}[v];b=(BR1 if v==3 else BR2)[br]
+    return (144000 if v==3 else 72000)*b//f+((d[i+2]>>1)&1),f,b,1 if d[i+3]>>6==3 else 2
 def frames(d):
-    """Position en octets de chaque trame MPEG1 couche 3."""
+    """Position en octets de chaque trame."""
     i=0
     if d[:3]==b'ID3':i=10+((d[6]&127)<<21|(d[7]&127)<<14|(d[8]&127)<<7|(d[9]&127))
-    pos=[];rates=set();skipped=0
+    pos=[];rates={};skipped=0;last=i;sync=False
     while i+4<=len(d):
-        if d[i]==255 and d[i+1]&0xFE==0xFA:
-            br=d[i+2]>>4;sr=(d[i+2]>>2)&3
-            if 0<br<15 and sr<3:
-                f=[44100,48000,32000][sr];L=144000*BR[br]//f+((d[i+2]>>1)&1)
-                if i+L<=len(d):pos.append(i);rates.add((f,BR[br]));last=i+L
-                i+=L;continue
-        i+=1;skipped+=1
+        h=head(d,i)
+        if h and not sync:
+            n=head(d,i+h[0]);h=h if n and n[1]==h[1] else None
+        if h and i+h[0]<=len(d):
+            pos.append(i);rates[h[1:]]=rates.get(h[1:],0)+1;i+=h[0];last=i;sync=True;continue
+        i+=1;skipped+=1;sync=False
     return pos,last,rates,skipped
 starts={(h['parts'][0]['s'],h['parts'][0]['a']) for h in Q['hizbs'] if h['parts'][0]['a']>1}
 random.seed(1);log=[]
