@@ -9,6 +9,7 @@ struct PassagesView: View {
     @Environment(\.theme) private var theme
     @State private var adding = false
     @State private var toDelete: Passage?
+    @State private var cutting: Passage?
     @State private var preview: AVAudioPlayer?
     @State private var previewID: String?
 
@@ -26,6 +27,7 @@ struct PassagesView: View {
         }
         .scrollIndicators(.hidden)
         .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
+        .sheet(item: $cutting) { CutsView(id: $0.id).arabic(theme) }
         .onDisappear { stopPreview() }
         .alert("حذف المقطع؟", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), presenting: toDelete) { p in
             Button("حذف", role: .destructive) {
@@ -43,6 +45,13 @@ struct PassagesView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).font(.ui(16, bold: true))
                 Text("\(Quran.text(p.from, p.to))، الحزب \(first)" + (last > first ? "–\(last)" : "")).font(.ui(13)).foregroundStyle(theme.mut)
+                if !p.crossed.isEmpty {
+                    Button { stopPreview(); cutting = p } label: {
+                        Text("بدايات الأحزاب: \(p.cuts?.count ?? 0) من \(p.crossed.count)")
+                            .font(.ui(14, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("bidayat")
+                }
             }
             Spacer(minLength: 8)
             Button { listen(p) } label: {
@@ -87,11 +96,17 @@ struct AddPassageView: View {
     @State private var saving = false
     @State private var failure: String?
     @State private var choosing: Choice?
+    /// Enregistré, mais il traverse des hizbs : on demande leurs débuts.
+    @State private var added: Passage?
 
     private var from: Int { Quran.verse(surahs[0], ayahs[0]) }
     private var to: Int { Quran.verse(surahs[1], ayahs[1]) }
 
     var body: some View {
+        if let added { CutsView(id: added.id) } else { form }
+    }
+
+    private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SheetTitle(text: "إضافة مقطع")
@@ -137,7 +152,9 @@ struct AddPassageView: View {
 
     private var summary: String {
         guard to >= from else { return "نهاية المقطع قبل بدايته." }
+        let crossed = Quran.hizb(of: to) - Quran.hizb(of: from)
         return "\(Quran.text(from, to)). عدد الآيات: \(to - from + 1)."
+            + (crossed > 0 ? " يمر هذا المقطع بأكثر من حزب، وسنسألك بعد الحفظ متى يبدأ كل حزب." : "")
     }
 
     private func end(_ title: String, _ i: Int) -> some View {
@@ -188,8 +205,8 @@ struct AddPassageView: View {
         let title = name.trimmingCharacters(in: .whitespaces)
         Task {
             do {
-                try await library.addPassage(file, name: title.isEmpty ? "مقطع" : title, from: from, to: to)
-                dismiss()
+                let p = try await library.addPassage(file, name: title.isEmpty ? "مقطع" : title, from: from, to: to)
+                if p.crossed.isEmpty { dismiss() } else { withAnimation(.snappy(duration: 0.3)) { added = p } }
             } catch { failure = error.localizedDescription }
             saving = false
         }

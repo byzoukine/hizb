@@ -19,8 +19,27 @@ struct SoundProfile {
         }.value
     }
 
-    private static func read(_ asset: AVAsset, _ track: AVAssetTrack, length: Double, limit: Double?) throws -> SoundProfile {
-        let rate = 16_000, window = 320
+    /// L'endroit le plus calme autour de `time`, pour ne pas couper au milieu d'un mot.
+    static func quietest(_ url: URL, near time: Double, radius: Double = 0.7) async throws -> Double {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return time }
+        return try await Task.detached(priority: .userInitiated) {
+            let range = CMTimeRange(start: CMTime(seconds: max(0, time - radius), preferredTimescale: 44_100),
+                                    end: CMTime(seconds: time + radius, preferredTimescale: 44_100))
+            let (first, e) = try scan(asset, track, range: range)
+            guard e.count >= 5 else { return time }
+            // Moyenne sur 100 ms, puis le creux le plus proche de l'instant donné.
+            let smooth = (2..<(e.count - 2)).map { i in (at: first + (Double(i) + 0.5) * step, value: e[(i - 2)...(i + 2)].reduce(0, +) / 5) }
+            let low = smooth.map { $0.value }.min() ?? 0
+            return smooth.filter { $0.value <= low * 2 + 1e-9 }.min { abs($0.at - time) < abs($1.at - time) }?.at ?? time
+        }.value
+    }
+
+    private static let rate = 16_000, window = 320
+    private static let step = Double(window) / Double(rate)
+
+    /// Énergie par tranche de 20 ms, et instant de la première.
+    private static func scan(_ asset: AVAsset, _ track: AVAssetTrack, range: CMTimeRange?) throws -> (Double, [Double]) {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
@@ -29,12 +48,11 @@ struct SoundProfile {
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
-        if let limit { reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: limit, preferredTimescale: 600)) }
+        if let range { reader.timeRange = range }
         guard reader.startReading() else { throw reader.error ?? AppError("تعذرت قراءة الملف.") }
-
-        // Énergie par tranche de 20 ms.
-        var energies: [Double] = [], sum = 0.0, filled = 0
+        var energies: [Double] = [], sum = 0.0, filled = 0, first: Double?
         while let buffer = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(buffer) {
+            if first == nil { first = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
             let bytes = CMBlockBufferGetDataLength(block)
             var samples = [Int16](repeating: 0, count: bytes / 2)
             CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: samples.count * 2, destination: &samples)
@@ -46,6 +64,12 @@ struct SoundProfile {
             }
         }
         if reader.status == .failed { throw reader.error ?? AppError("تعذرت قراءة الملف.") }
+        return (first ?? range?.start.seconds ?? 0, energies)
+    }
+
+    private static func read(_ asset: AVAsset, _ track: AVAssetTrack, length: Double, limit: Double?) throws -> SoundProfile {
+        let range = limit.map { CMTimeRange(start: .zero, duration: CMTime(seconds: $0, preferredTimescale: 600)) }
+        let energies = try scan(asset, track, range: range).1
         let loud = energies.sorted()
         guard !loud.isEmpty else { throw AppError("لا يحتوي هذا الملف على صوت.") }
         let reference = loud[Int(Double(loud.count - 1) * 0.9)]
@@ -55,7 +79,7 @@ struct SoundProfile {
         let voiced = energies.filter { $0 > reference / 316 }
         let level = 10 * log10(voiced.reduce(0, +) / Double(voiced.count))
         // Le silence : 35 dB plus bas. On garde une marge, plus longue à la fin pour laisser mourir l'écho.
-        let floor = reference / 3_162, step = Double(window) / Double(rate)
+        let floor = reference / 3_162
         let first = Double(energies.firstIndex { $0 > floor } ?? 0) * step
         let last = Double((energies.lastIndex { $0 > floor } ?? energies.count - 1) + 1) * step
         return SoundProfile(start: max(0, first - 0.12), end: min(length, last + 0.35), level: level)

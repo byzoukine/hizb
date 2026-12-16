@@ -10,6 +10,8 @@ struct PlayerView: View {
 
     var body: some View {
         let n = player.hizb ?? player.tour.hizb
+        let surah = player.surah(at: dragging ?? player.time)
+        let opening = surah.id == quran.firstSurah(n).id ? quran.hizb(n).open : surah.open
         VStack(spacing: 8) {
             ZStack {
                 Text(player.inTour ? "الختمة" : "استماع حر").foregroundStyle(theme.mut)
@@ -22,15 +24,15 @@ struct PlayerView: View {
             }
             ArchScene { w in
                 VStack(spacing: w * 0.03) {
-                    Text(quran.firstSurah(n).cal + quran.icon).font(.surah(w * 0.25)).foregroundStyle(theme.gold)
+                    Text(surah.cal + quran.icon).font(.surah(w * 0.25)).foregroundStyle(theme.gold)
                         .lineLimit(1).minimumScaleFactor(0.5)
-                        .accessibilityLabel("سورة " + quran.firstSurah(n).ar)
-                    Text(quran.hizb(n).open).font(.hafs(w * (quran.hizb(n).open.count > 52 ? 0.084 : 0.1)))
+                        .accessibilityLabel("سورة " + surah.ar)
+                    Text(opening).font(.hafs(w * (opening.count > 52 ? 0.084 : 0.1)))
                         .multilineTextAlignment(.center).minimumScaleFactor(0.5)
                 }
-                .id(n)
+                .id(n * 1000 + surah.id)
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity))
-                .animation(.smooth(duration: 0.42), value: n)
+                .animation(.smooth(duration: 0.42), value: n * 1000 + surah.id)
                 .frame(width: w * 0.76, height: w * 0.8)
                 .offset(y: w * 0.07)
             }

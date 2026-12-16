@@ -42,36 +42,6 @@ private struct Prepared {
     let marks: [Double]?
 }
 
-/// Statistiques d'écoute : secondes par jour et nombre d'écoutes complètes par hizb.
-struct Stats: Codable {
-    var days: [String: Double] = [:]
-    var counts: [Int: Int] = [:]
-
-    static func key(_ date: Date) -> String {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-    static func day(_ back: Int) -> Date {
-        Calendar(identifier: .gregorian).date(byAdding: .day, value: -back, to: Date()) ?? Date()
-    }
-    func minutes(_ back: Int) -> Int { Int((days[Self.key(Self.day(back))] ?? 0) / 60) }
-    var total: Int { counts.values.reduce(0, +) }
-
-    /// Jours de suite avec au moins une minute. Aujourd'hui ne casse pas la série s'il est encore vide.
-    var streak: Int {
-        var n = 0, back = minutes(0) > 0 ? 0 : 1
-        while minutes(back) > 0 { n += 1; back += 1 }
-        return n
-    }
-    /// Les hizbs les moins écoutés d'abord.
-    var weakest: [Int] {
-        (1...60).sorted { a, b in
-            let x = counts[a] ?? 0, y = counts[b] ?? 0
-            return x == y ? a < b : x < y
-        }
-    }
-}
-
 @MainActor
 final class Player: NSObject, ObservableObject {
     @Published private(set) var tour: Tour
@@ -96,6 +66,8 @@ final class Player: NSObject, ObservableObject {
     private var resumeAfterCall = false
     /// Entre deux hizbs : la position affichée ne doit plus être enregistrée.
     private var switching = false
+    /// Sourate affichée sur l'écran verrouillé.
+    private var shownSurah = 0
 
     init(library: Library) {
         self.library = library
@@ -103,6 +75,7 @@ final class Player: NSObject, ObservableObject {
             .flatMap { try? JSONDecoder().decode(Tour.self, from: $0) } ?? Tour()
         stats = UserDefaults.standard.data(forKey: "stats")
             .flatMap { try? JSONDecoder().decode(Stats.self, from: $0) } ?? Stats()
+        if stats.oldRounds < 0 { stats.oldRounds = tour.rounds }
         super.init()
         audio.automaticallyWaitsToMinimizeStalling = false
         setUpRemote()
@@ -111,7 +84,7 @@ final class Player: NSObject, ObservableObject {
 
     private var samePlan: Bool {
         tour.recitation == library.selectedID && !tour.plan.isEmpty
-            && tour.plan.allSatisfy { $0.passage == nil || library.passage($0.passage!) != nil }
+            && tour.plan.allSatisfy { $0.passage == nil || library.passage($0.passage!)?.slice($0.from, $0.to) != nil }
     }
     /// Texte du bouton de reprise.
     var resumeTitle: String {
@@ -134,10 +107,13 @@ final class Player: NSObject, ObservableObject {
         var v = first ?? range.lowerBound, plan: [Piece] = []
         while v <= range.upperBound {
             // Sans repères de versets, seul un enregistrement du hizb entier peut remplacer la récitation.
-            let options = library.passages.filter { $0.from == v && (cuttable || (v == range.lowerBound && $0.to >= range.upperBound)) }
+            let options = library.passages.flatMap { p in
+                p.segments.filter { $0.lowerBound == v && (cuttable || (v == range.lowerBound && $0.upperBound >= range.upperBound)) }
+                    .map { Piece(passage: p.id, from: v, to: $0.upperBound) }
+            }
             let pick = Int.random(in: 0...options.count)
             if pick < options.count {
-                plan.append(Piece(passage: options[pick].id, from: v, to: options[pick].to))
+                plan.append(options[pick])
                 v = options[pick].to + 1
             } else {
                 if let last = plan.last, last.passage == nil { plan[plan.count - 1].to = v } else { plan.append(Piece(passage: nil, from: v, to: v)) }
@@ -163,7 +139,7 @@ final class Player: NSObject, ObservableObject {
         var baseTrack: AVMutableCompositionTrack?, base: (track: AVAssetTrack, length: CMTime)?
         for piece in plan {
             let source: AVAssetTrack, part: CMTimeRange, target: AVMutableCompositionTrack?
-            if let id = piece.passage, let p = library.passage(id) {
+            if let id = piece.passage, let p = library.passage(id), let slice = p.slice(piece.from, piece.to) {
                 let asset = AVURLAsset(url: library.url(of: p), options: precise)
                 assets.append(asset)
                 guard let t = try await asset.loadTracks(withMediaType: .audio).first else {
@@ -171,8 +147,8 @@ final class Player: NSObject, ObservableObject {
                 }
                 source = t
                 let all = try await t.load(.timeRange)
-                part = CMTimeRange(start: CMTime(seconds: p.start, preferredTimescale: scale),
-                                   end: CMTime(seconds: p.end, preferredTimescale: scale)).intersection(all)
+                part = CMTimeRange(start: CMTime(seconds: slice.start, preferredTimescale: scale),
+                                   end: CMTime(seconds: slice.end, preferredTimescale: scale)).intersection(all)
                 // Une piste à part : le format peut différer de celui de la récitation.
                 target = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
             } else {
@@ -296,6 +272,25 @@ final class Player: NSObject, ObservableObject {
         guard span.piece.passage == nil, let marks else { return span.start }
         let low = Quran.bounds(hizb).lowerBound
         return span.start + marks[verse - low] - marks[span.piece.from - low]
+    }
+
+    /// Verset entendu à cet instant, pour l'affichage. Exact dans la récitation par défaut, estimé dans un morceau ajouté.
+    func verse(at t: Double) -> Int {
+        guard let hizb else { return tour.verse }
+        guard let span = spans.last(where: { $0.start <= t + 0.05 }) else { return Quran.bounds(hizb).lowerBound }
+        if span.piece.passage == nil, let marks {
+            let low = Quran.bounds(hizb).lowerBound, inside = t + 0.05 - span.start + marks[span.piece.from - low]
+            return min(span.piece.to, low + (marks.lastIndex { $0 <= inside } ?? 0))
+        }
+        return Continuous.verse(at: (t - span.start) / max(span.length, 1), from: span.piece.from, to: span.piece.to)
+    }
+    func surah(at t: Double) -> Surah { Quran.shared.surahs[Quran.place(verse(at: t)).surah - 1] }
+    /// Sourate en cours : elle change pendant le hizb.
+    var surah: Surah { surah(at: time) }
+    /// Sourate où la tournée va reprendre.
+    var tourSurah: Surah {
+        let inside = Quran.bounds(tour.hizb).contains(tour.verse)
+        return inside ? Quran.shared.surahs[Quran.place(tour.verse).surah - 1] : Quran.shared.firstSurah(tour.hizb)
     }
 
     private func verseNow(_ hizb: Int) -> Int {
@@ -433,9 +428,10 @@ final class Player: NSObject, ObservableObject {
 
     private func finished() {
         guard let current = hizb else { return }
-        stats.counts[current, default: 0] += 1
-        persistStats()
         let tourMode = inTour, (next, first, after) = following(current)
+        stats.heard(current)
+        if tourMode && after.rounds > tour.rounds { stats.rounds.append(Stats.key(Date())) }
+        persistStats()
         if tourMode && !repeats {
             tour = after
             moveTour(to: next, verse: first)
@@ -470,6 +466,7 @@ final class Player: NSObject, ObservableObject {
         // Les sauts (avance, retour) ne comptent pas comme de l'écoute.
         if heard > 0 && heard < 3 { stats.days[Stats.key(Date()), default: 0] += heard }
         time = position
+        if surah.id != shownSurah { updateNowPlaying() }
         if Date().timeIntervalSince(lastStats) > 10 { persistStats() }
         savePosition(force: false)
         if duration - time < 45 { prepareNext() }
@@ -485,6 +482,12 @@ final class Player: NSObject, ObservableObject {
         tour.plan = spans.map(\.piece)
         tour.recitation = library.selectedID
         persistTour()
+    }
+
+    /// Remet les statistiques à zéro. La tournée, les hizbs appris et les morceaux ne changent pas.
+    func resetStats() {
+        stats = Stats()
+        persistStats()
     }
 
     private func persistStats() {
@@ -556,8 +559,10 @@ final class Player: NSObject, ObservableObject {
 
     private func updateNowPlaying() {
         guard let hizb else { return }
+        let surah = self.surah
+        shownSurah = surah.id
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "الحزب \(hizb)، \(Quran.shared.firstSurah(hizb).ar)",
+            MPMediaItemPropertyTitle: "الحزب \(hizb)، \(surah.ar)",
             MPMediaItemPropertyArtist: library.selected.name,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,

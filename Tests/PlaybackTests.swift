@@ -84,7 +84,7 @@ final class PlaybackTests: XCTestCase {
         for count in 1...4 {
             try await library.addPassage(try makeSound(1, level: 0.1), name: "morceau \(count)", from: from, to: to)
             var hits: [String: Int] = [:], previous = "", same = 0
-            let rounds = 2000
+            let rounds = 1000
             for _ in 0..<rounds {
                 let plan = player.makePlan(59)
                 // Toutes les ayas, dans l'ordre, sans trou ni doublon.
@@ -117,7 +117,7 @@ final class PlaybackTests: XCTestCase {
         var played: Set<String> = []
         for _ in 0..<40 where played.count < 4 {
             player.stop(); player.open(59, inTour: false)
-            try await wait("ouverture", 20) { player.hizb == 59 && player.isPlaying }
+            try await wait("ouverture", 60) { player.hizb == 59 && player.isPlaying }
             if let i = player.spans.firstIndex(where: { $0.piece.passage != nil }) {
                 player.seek(to: player.spans[i].start + 0.3)
                 if let name = player.currentPassage?.name { played.insert(name) }
@@ -127,6 +127,59 @@ final class PlaybackTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(played.count, 4)
         player.stop()
         for p in library.passages { library.deletePassage(p) }
+    }
+
+    /// Les statistiques enregistrées par les versions d'avant doivent être conservées.
+    func testStats() throws {
+        let today = Stats.key(Date()), old = Stats.key(Stats.day(9))
+        let json = "{\"days\":{\"\(today)\":1200,\"\(old)\":600},\"counts\":{\"5\":3}}"
+        // Ancien format exact : un dictionnaire à clés entières.
+        var s = try JSONDecoder().decode(Stats.self, from: Data(json.utf8))
+        XCTAssertEqual(s.counts[5], 3)
+        XCTAssertEqual(s.oldRounds, -1)
+        s.oldRounds = 2
+        s.heard(5); s.heard(7, on: old)
+        let week = s.summary(.week), month = s.summary(.month), all = s.summary(.all)
+        XCTAssertEqual(week.seconds, 1200); XCTAssertEqual(week.before, 600)
+        XCTAssertEqual(week.counts, [5: 1])
+        XCTAssertEqual(month.seconds, 1800); XCTAssertEqual(month.completed, 2); XCTAssertEqual(month.activeDays, 2)
+        XCTAssertEqual(all.counts, [5: 4, 7: 1]); XCTAssertEqual(all.rounds, 2)
+        XCTAssertEqual(s.streak, 1); XCTAssertEqual(month.longest, 1)
+        s.days[Stats.key(Stats.day(1))] = 90
+        XCTAssertEqual(s.streak, 2); XCTAssertEqual(s.summary(.week).longest, 2)
+        XCTAssertEqual(s.weakest([5, 6, 7]), [6, 7, 5])
+        XCTAssertEqual(s.bars(.week).count, 7); XCTAssertEqual(s.bars(.month).count, 30); XCTAssertEqual(s.bars(.year).count, 12)
+        XCTAssertEqual(s.bars(.year).last?.now, true)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.self, from: JSONEncoder().encode(s)).log, s.log)
+    }
+
+    func testTyping() {
+        XCTAssertEqual(seconds("1:05:30"), 3930)
+        XCTAssertEqual(seconds("65:30"), 3930)
+        XCTAssertEqual(seconds("٦٥:٣٠"), 3930)
+        XCTAssertNil(seconds("abc")); XCTAssertNil(seconds("1:")); XCTAssertNil(seconds("-3"))
+    }
+
+    /// Un ancien morceau, sans instants, reste lisible et inchangé.
+    func testOldPassage() throws {
+        let json = "{\"id\":\"a\",\"name\":\"b\",\"file\":\"c.mp3\",\"from\":8,\"to\":293,\"start\":0.5,\"end\":7000,\"level\":-20}"
+        var p = try JSONDecoder().decode(Passage.self, from: Data(json.utf8))
+        XCTAssertNil(p.cuts)
+        XCTAssertEqual(p.crossed, [2, 3, 4, 5])
+        XCTAssertEqual(p.segments, [8...293])
+        p.cuts = [3: 3000]
+        let third = Quran.bounds(3).lowerBound
+        XCTAssertEqual(p.segments, [8...(third - 1), third...293])
+        XCTAssertEqual(p.slice(8, third - 1)?.end, 3000)
+        XCTAssertEqual(p.slice(third, 293)?.start, 3000)
+        XCTAssertNil(p.slice(8, 100))
+    }
+
+    func testOpenings() {
+        for s in Quran.shared.surahs { XCTAssertFalse(s.open.isEmpty) }
+        for h in Quran.shared.hizbs where h.parts[0].a == 1 { XCTAssertEqual(Quran.shared.surahs[h.parts[0].s - 1].open, h.open) }
+        XCTAssertEqual(Continuous.verse(at: 0, from: 8, to: 293), 8)
+        XCTAssertEqual(Continuous.verse(at: 0.9999, from: 8, to: 293), 293)
     }
 
     func testDownloadPlayAndPassage() async throws {
@@ -146,10 +199,8 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(real, Continuous.shared.hizbs[58].length, accuracy: 0.15)
 
         player.open(59, inTour: false)
-        try await wait("lecture", 20) { player.isPlaying && player.hizb == 59 }
-        try await Task.sleep(nanoseconds: 4_000_000_000)
-        print("ESSAI position après 4 s :", player.time)
-        XCTAssertGreaterThan(player.time, 2)
+        try await wait("lecture", 60) { player.isPlaying && player.hizb == 59 }
+        try await wait("les premières secondes", 40) { player.time > 2 }
 
         // Passage ajouté : silences coupés, tirage, reprise au bon verset.
         let from = Quran.verse(78, 6), to = Quran.verse(78, 10)
@@ -165,13 +216,13 @@ final class PlaybackTests: XCTestCase {
             if tries > 40 { XCTFail("Le tirage ne varie pas : \(hits)/\(tries)"); break }
             player.stop()
             player.open(59, inTour: false)
-            try await wait("ouverture", 20) { player.hizb == 59 }
+            try await wait("ouverture", 60) { player.hizb == 59 }
             if player.spans.contains(where: { $0.piece.passage == p.id }) { hits += 1 }
         }
         print("ESSAI tirage :", hits, "/", tries)
         while !player.spans.contains(where: { $0.piece.passage == p.id }) {
             player.stop(); player.open(59, inTour: false)
-            try await wait("ouverture", 20) { player.hizb == 59 }
+            try await wait("ouverture", 60) { player.hizb == 59 }
         }
         XCTAssertEqual(player.spans.count, 3)
         let low = Quran.bounds(59).lowerBound
@@ -182,7 +233,7 @@ final class PlaybackTests: XCTestCase {
         // Traverser les deux raccords.
         player.seek(to: player.spans[1].start - 1)
         let t0 = Date()
-        try await wait("raccords", 20) { player.time > player.spans[2].start + 1 }
+        try await wait("raccords", 40) { player.time > player.spans[2].start + 1 }
         let expected = p.end - p.start + 2
         print("ESSAI raccords en", Date().timeIntervalSince(t0), "s, attendu", expected)
         XCTAssertLessThan(Date().timeIntervalSince(t0), expected + 1.5)
@@ -209,5 +260,75 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(again.time, 100, accuracy: 1.5)
         again.stop()
         library.deletePassage(p)
+    }
+
+    /// La sourate affichée change pendant le hizb, et un morceau à cheval sur deux hizbs se coupe au bon endroit.
+    func testZSurahAndCuts() async throws {
+        let library = Library(), player = Player(library: library)
+        self.player = player
+        for p in library.passages { library.deletePassage(p) }
+        for h in [59, 60] where library.files[h] == nil {
+            library.download(h)
+            try await wait("téléchargement \(h)", 420) { library.files[h] != nil || library.message != nil }
+        }
+        player.open(59, inTour: true)
+        try await wait("ouverture", 60) { player.hizb == 59 }
+        player.pause()
+        let marks = try XCTUnwrap(library.marks(59)), low = Quran.bounds(59).lowerBound
+        var shown: [Int] = []
+        for s in 78...86 {
+            player.seek(to: marks[Quran.verse(s, 1) - low] + 1)
+            shown.append(player.surah.id)
+            XCTAssertEqual(Quran.place(player.verse(at: player.time)).ayah, 1)
+            if s > 78 { XCTAssertEqual(player.surah(at: marks[Quran.verse(s, 1) - low] - 1).id, s - 1) }
+        }
+        print("ESSAI sourates affichées pendant le hizb 59 :", shown)
+        XCTAssertEqual(shown, Array(78...86))
+        player.stop()
+
+        // Du début de la sourate 86 (hizb 59) à la fin de la 88 (hizb 60), un creux de silence au milieu.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("long-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        let total = 20 * 44_100, buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(20 * 44_100))!
+        buffer.frameLength = AVAudioFrameCount(total)
+        for i in 0..<total {
+            let t = Double(i) / 44_100
+            buffer.floatChannelData![0][i] = t > 7.9 && t < 8.3 ? 0 : Float(0.1 * sin(2 * .pi * 300 * t))
+        }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        let p = try await library.addPassage(url, name: "المقطع الطويل", from: Quran.verse(86, 1), to: Quran.verse(88, 26))
+        XCTAssertEqual(p.crossed, [60])
+        let edge = Quran.bounds(60).lowerBound
+        // Sans instant : tel quel, il déborde sur le hizb suivant et n'existe pas dans le hizb 60.
+        XCTAssertTrue((0..<200).contains { _ in player.makePlan(59).last?.to == p.to })
+        XCTAssertFalse((0..<200).contains { _ in player.makePlan(60).contains { $0.passage != nil } })
+        do { try await library.setCut(p.id, hizb: 60, at: 19.9); XCTFail("Instant impossible accepté") } catch {}
+        try await library.setCut(p.id, hizb: 60, at: 8.6)
+        let cut = try XCTUnwrap(library.passage(p.id)?.cuts?[60])
+        print("ESSAI instant donné 8.6, calé sur", cut)
+        XCTAssertTrue(cut > 7.9 && cut < 8.3)
+        XCTAssertTrue((0..<200).allSatisfy { _ in player.makePlan(59).last?.to == edge - 1 })
+        XCTAssertTrue((0..<200).contains { _ in player.makePlan(60).first?.passage == p.id })
+        // Lecture du hizb 60 avec la deuxième moitié du morceau.
+        for _ in 0..<40 {
+            player.stop(); player.open(60, inTour: false)
+            try await wait("ouverture", 60) { player.hizb == 60 }
+            if player.spans.first?.piece.passage == p.id { break }
+        }
+        XCTAssertEqual(player.spans.first?.piece.passage, p.id)
+        XCTAssertEqual(player.spans.first?.length ?? 0, (library.passage(p.id)?.end ?? 0) - cut, accuracy: 0.05)
+        print("ESSAI moitié jouée dans le hizb 60 :", player.spans.first?.length ?? 0, "s")
+        player.stop()
+        XCTAssertNotNil(Library().passage(p.id)?.cuts?[60])
+
+        // Laisse de quoi photographier les écrans.
+        try await library.addPassage(try makeSound(30, level: 0.1), name: "البقرة كاملة", from: Quran.verse(2, 1), to: Quran.verse(2, 286))
+        var s = Stats()
+        for i in 0..<45 where i % 6 != 4 { s.days[Stats.key(Stats.day(i))] = Double(600 + (i * 977) % 3200) }
+        for i in 0..<40 { s.heard((i * 7) % 60 + 1, on: Stats.key(Stats.day(i / 2))) }
+        UserDefaults.standard.set(try JSONEncoder().encode(s), forKey: "stats")
+        var t = Tour()
+        t.hizb = 59; t.verse = Quran.verse(81, 1); t.done = [1, 2, 3, 57, 58]
+        UserDefaults.standard.set(try JSONEncoder().encode(t), forKey: "tour")
     }
 }

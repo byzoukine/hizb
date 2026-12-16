@@ -20,10 +20,32 @@ final class ScreensTests: XCTestCase {
         app.swipeDown(velocity: .fast); sleep(1)
         app.buttons["الإحصائيات"].tap(); sleep(2)
         try shot("4-stats")
+        app.buttons["30 يومًا"].tap(); sleep(1)
+        try shot("4b-mois")
+        app.swipeUp(); sleep(1)
+        try shot("4c-grille")
+        app.swipeDown(); app.swipeDown(); sleep(1)
+        app.buttons["خيارات"].tap(); sleep(1)
+        app.buttons["تصفير الإحصائيات"].firstMatch.tap(); sleep(1)
+        try shot("4d-confirmation")
+        app.alerts.buttons["إلغاء"].tap(); sleep(1)
         app.buttons["محفوظي"].tap(); sleep(1)
         try shot("5-mahfoudi")
         app.buttons["تعديل"].tap(); sleep(1)
         try shot("6-taadil")
+        app.buttons["bidayat"].firstMatch.tap(); sleep(1)
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bidaya-'")).firstMatch.tap(); sleep(2)
+        try shot("6c-instant")
+        app.buttons["إغلاق"].firstMatch.tap(); sleep(1)
+        if app.buttons["تم"].exists { app.buttons["تم"].tap(); sleep(1) }
+        app.buttons.matching(identifier: "bidayat").element(boundBy: 1).tap(); sleep(1)
+        try shot("6b-debuts")
+        app.buttons["bidaya-3"].tap(); sleep(2)
+        let field = app.textFields["lahza"]
+        field.tap(); field.typeText("0:12\n"); sleep(1)
+        app.buttons["الحزب 3 يبدأ هنا"].tap(); sleep(3)
+        try shot("6d-marque")
+        app.buttons["تم"].tap(); sleep(1)
         app.buttons["إضافة مقطع"].tap(); sleep(1)
         try shot("7-ajout")
         // Les listes doivent défiler jusqu'au bout.
@@ -41,7 +63,7 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(app.buttons["choix-3"].value as? String, "60")
         try shot("7d-choisi")
         app.buttons["إغلاق"].firstMatch.tap(); sleep(1)
-        for _ in 0..<12 { for t in ["الختمة", "الإحصائيات", "محفوظي", "تعديل"] { app.buttons[t].firstMatch.tap() } }
+        for _ in 0..<4 { for t in ["الختمة", "الإحصائيات", "محفوظي", "تعديل"] { app.buttons[t].firstMatch.tap() } }
         app.buttons["الختمة"].firstMatch.tap(); sleep(1)
         app.swipeUp(); sleep(1)
         try shot("8-liste")
@@ -53,7 +75,7 @@ final class ScreensTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         sleep(2)
-        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة'")).firstMatch
+        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ'")).firstMatch
         guard resume.waitForExistence(timeout: 5) else { throw XCTSkip("Aucun hizb téléchargé") }
         resume.tap(); sleep(4)
         try shot("9-lecteur")

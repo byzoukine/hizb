@@ -5,6 +5,8 @@ struct Surah: Codable, Identifiable {
     let ar: String
     /// Caractère de la police SurahNames : le nom calligraphié.
     let cal: String
+    /// Premiers mots de la sourate.
+    let open: String
 }
 
 struct HizbPart: Codable { let s: Int; let a: Int; let b: Int }
@@ -81,4 +83,20 @@ struct Continuous: Codable {
         let url = Bundle.main.url(forResource: "dossari", withExtension: "json")!
         return try! JSONDecoder().decode(Continuous.self, from: Data(contentsOf: url))
     }()
+
+    /// Début de chaque verset si tout le Coran se suivait. Sert à estimer une place dans un autre enregistrement.
+    private static let line: [Double] = {
+        var out: [Double] = [], at = 0.0
+        for h in shared.hizbs { out += h.marks.map { at + $0 }; at += h.length }
+        return out + [at]
+    }()
+    /// Place probable du début de `verse` dans un enregistrement qui va de `from` à `to`, entre 0 et 1.
+    static func share(of verse: Int, from: Int, to: Int) -> Double {
+        (line[verse - 1] - line[from - 1]) / (line[to] - line[from - 1])
+    }
+    /// Verset probable à cet endroit de l'enregistrement.
+    static func verse(at share: Double, from: Int, to: Int) -> Int {
+        let t = line[from - 1] + share * (line[to] - line[from - 1])
+        return (from...to).last { line[$0 - 1] <= t } ?? from
+    }
 }

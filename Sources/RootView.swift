@@ -108,9 +108,9 @@ struct RootView: View {
         return HStack(spacing: 14) {
             Button { showPlayer = true } label: {
                 HStack(spacing: 14) {
-                    Text(Quran.shared.firstSurah(n).cal).font(.surah(34)).foregroundStyle(theme.gold).accessibilityHidden(true)
+                    Text(player.surah.cal).font(.surah(34)).foregroundStyle(theme.gold).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("الحزب \(n)").font(.ui(15, bold: true))
+                        Text("الحزب \(n)، \(player.surah.ar)").font(.ui(15, bold: true)).lineLimit(1)
                         Text("\(player.inTour ? "الختمة" : "استماع حر")، \(clock(player.time))").font(.ui(13)).foregroundStyle(theme.mut)
                     }
                     Spacer(minLength: 0)
@@ -142,12 +142,16 @@ struct HizbRow: View {
         Button {
             if current { player.resumeTour() } else { player.open(hizb, inTour: false) }
         } label: {
-            HStack(spacing: 10) {
-                Text("\(hizb)").font(.ui(17, bold: true))
-                    .foregroundStyle(current || done ? theme.gold : theme.mut)
-                    .frame(width: 34, alignment: .leading)
+            HStack(spacing: 14) {
+                ZStack {
+                    Star().fill(current ? theme.gold : theme.surf)
+                    Star().stroke(current || done ? theme.gold : theme.off, lineWidth: done ? 2 : 1.2)
+                    Text("\(hizb)").font(.ui(25, bold: true)).foregroundStyle(current ? theme.onb : done ? theme.gold : theme.ink)
+                }
+                .frame(width: 62, height: 62)
+                .accessibilityLabel("الحزب \(hizb)")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Quran.shared.hizb(hizb).open).font(.hafs(24)).fixedSize(horizontal: false, vertical: true)
+                    Text(Quran.shared.hizb(hizb).open).font(.hafs(21)).fixedSize(horizontal: false, vertical: true)
                     Text(note ?? Quran.shared.range(hizb)).font(.ui(13)).foregroundStyle(current ? theme.gold : theme.mut)
                 }
                 .multilineTextAlignment(.leading)
@@ -155,7 +159,7 @@ struct HizbRow: View {
                 status(current: current, done: done)
             }
             .padding(.vertical, 8)
-            .frame(minHeight: 84)
+            .frame(minHeight: 88)
             .background {
                 if current {
                     RoundedRectangle(cornerRadius: 20)

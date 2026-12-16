@@ -21,6 +21,30 @@ struct Passage: Codable, Identifiable, Equatable {
     let start: Double
     let end: Double
     let level: Double
+    /// Instant où commence chaque hizb traversé, quand l'utilisateur l'a donné. Les autres restent attachés au précédent.
+    var cuts: [Int: Double]?
+
+    /// Hizbs dont le début tombe à l'intérieur de l'enregistrement.
+    var crossed: [Int] {
+        let a = Quran.hizb(of: from), b = Quran.hizb(of: to)
+        return a < b ? Array((a + 1)...b) : []
+    }
+    /// Parties utilisables séparément, coupées aux débuts de hizb connus.
+    var segments: [ClosedRange<Int>] {
+        let starts = [from] + crossed.filter { cuts?[$0] != nil }.map { Quran.bounds($0).lowerBound }
+        return starts.indices.map { starts[$0]...($0 + 1 < starts.count ? starts[$0 + 1] - 1 : to) }
+    }
+    private func instant(before verse: Int) -> Double? {
+        if verse == from { return start }
+        if verse == to + 1 { return end }
+        let h = Quran.hizb(of: verse)
+        return Quran.bounds(h).lowerBound == verse ? cuts?[h] : nil
+    }
+    /// Début et fin, dans le fichier, d'une partie. Rien si le découpage a changé depuis.
+    func slice(_ first: Int, _ last: Int) -> (start: Double, end: Double)? {
+        guard let a = instant(before: first), let b = instant(before: last + 1), a < b else { return nil }
+        return (a, b)
+    }
 }
 
 struct AppError: LocalizedError {
@@ -105,7 +129,8 @@ final class Library: ObservableObject {
     func url(of passage: Passage) -> URL { folder("passages").appendingPathComponent(passage.file) }
 
     /// Copie le fichier dans l'app après avoir vérifié qu'il contient bien du son.
-    func addPassage(_ source: URL, name: String, from: Int, to: Int) async throws {
+    @discardableResult
+    func addPassage(_ source: URL, name: String, from: Int, to: Int) async throws -> Passage {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
         let sound = try await SoundProfile.measure(source)
@@ -115,6 +140,27 @@ final class Library: ObservableObject {
         try fm.createDirectory(at: folder("passages"), withIntermediateDirectories: true)
         try fm.copyItem(at: source, to: url(of: p))
         passages.append(p)
+        persist()
+        return p
+    }
+
+    /// Enregistre l'instant où commence un hizb, calé sur le creux de silence le plus proche. `nil` l'efface.
+    func setCut(_ id: String, hizb: Int, at time: Double?) async throws {
+        guard let p = passage(id) else { return }
+        var cut = time
+        if let time { cut = try await SoundProfile.quietest(url(of: p), near: time) }
+        guard let i = passages.firstIndex(where: { $0.id == id }) else { return }
+        var cuts = passages[i].cuts ?? [:]
+        cuts[hizb] = nil
+        if let cut {
+            let before = cuts.filter { $0.key < hizb }.values.max() ?? p.start
+            let after = cuts.filter { $0.key > hizb }.values.min() ?? p.end
+            guard cut > before + 1, cut < after - 1 else {
+                throw AppError("هذه اللحظة يجب أن تكون بين \(clock(before)) و\(clock(after)).")
+            }
+            cuts[hizb] = cut
+        }
+        passages[i].cuts = cuts.isEmpty ? nil : cuts
         persist()
     }
 

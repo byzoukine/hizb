@@ -19,13 +19,7 @@ struct HomeView: View {
                     downloadAllButton
                 }
                 .padding(.top, 22)
-                ForEach(1...30, id: \.self) { juz in
-                    Text("الجزء \(juz)").font(.ruqaa(20)).foregroundStyle(theme.gold)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 20)
-                    HizbRow(hizb: juz * 2 - 1)
-                    HizbRow(hizb: juz * 2)
-                }
+                ForEach(1...60, id: \.self) { HizbRow(hizb: $0) }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
@@ -57,13 +51,13 @@ struct HomeView: View {
     }
 
     private var hero: some View {
-        let n = player.tour.hizb
+        let n = player.tour.hizb, surah = player.tourSurah
         return VStack(spacing: 2) {
             ArchScene(tour: player.tour) { w in
                 VStack(spacing: w * 0.02) {
-                    Text("الحزب \(n)").foregroundStyle(theme.mut)
-                    Text(quran.firstSurah(n).cal).font(.surah(w * 0.215)).foregroundStyle(theme.gold).accessibilityLabel(quran.firstSurah(n).ar)
-                    Text(quran.hizb(n).open).font(.hafs(w * 0.079)).multilineTextAlignment(.center)
+                    Text("الحزب \(n)").font(.ui(19, bold: true)).foregroundStyle(theme.ink)
+                    Text(surah.cal).font(.surah(w * 0.215)).foregroundStyle(theme.gold).accessibilityLabel(surah.ar)
+                    Text(surah.id == quran.firstSurah(n).id ? quran.hizb(n).open : surah.open).font(.hafs(w * 0.079)).multilineTextAlignment(.center)
                         .minimumScaleFactor(0.6)
                 }
                 .frame(width: w * 0.7, height: w * 0.66)
