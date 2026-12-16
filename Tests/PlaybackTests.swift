@@ -1,0 +1,137 @@
+import AVFoundation
+import XCTest
+@testable import Hizb
+
+@MainActor
+final class PlaybackTests: XCTestCase {
+    private func wait(_ what: String, _ seconds: Double, _ ready: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !ready() {
+            if Date() > end { XCTFail("Trop long : \(what)"); throw CancellationError() }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// Un son avec une seconde de silence avant et après.
+    private func makeSound(_ voice: Double, level: Double) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("essai-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        let total = Int((voice + 2) * 44_100)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(total))!
+        buffer.frameLength = AVAudioFrameCount(total)
+        for i in 0..<total {
+            let t = Double(i) / 44_100
+            buffer.floatChannelData![0][i] = t > 1 && t < voice + 1 ? Float(level * sin(2 * .pi * 300 * t)) : 0
+        }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        try file.write(from: buffer)
+        return url
+    }
+
+    func testNumbering() {
+        XCTAssertEqual(Quran.ayahCounts.reduce(0, +), 6236)
+        for h in 1...60 {
+            XCTAssertEqual(Quran.hizb(of: Quran.bounds(h).lowerBound), h)
+            XCTAssertEqual(Quran.hizb(of: Quran.bounds(h).upperBound), h)
+        }
+        let p = Quran.place(Quran.verse(11, 6))
+        XCTAssertEqual(p.surah, 11); XCTAssertEqual(p.ayah, 6)
+        XCTAssertEqual(Quran.bounds(60).upperBound, 6236)
+    }
+
+    func testFonts() {
+        for name in ["KFGQPCUthmanicScriptHAFS", "surah-name-v4", "ArefRuqaa-Bold", "Alexandria-Regular", "Alexandria-SemiBold"] {
+            XCTAssertNotNil(UIFont(name: name, size: 20), name)
+        }
+    }
+
+    func testTour() {
+        var t = Tour()
+        t.scope = [58, 59, 60]
+        XCTAssertEqual(t.next(after: 1), 58)
+        t.done = [58, 60]
+        XCTAssertEqual(t.next(after: 60), 59)
+        t.done = [58, 59, 60]
+        XCTAssertNil(t.next(after: 60))
+    }
+
+    func testDownloadPlayAndPassage() async throws {
+        let library = Library(), player = Player(library: library)
+        // Hizb 59 : vrai téléchargement, verset par verset.
+        if library.files[59] == nil { library.download(59) }
+        try await wait("téléchargement", 420) { library.files[59] != nil || library.message != nil }
+        XCTAssertNil(library.message)
+        let marks = try XCTUnwrap(library.marks(59))
+        XCTAssertEqual(marks.count, Quran.bounds(59).count)
+        XCTAssertEqual(marks, marks.sorted())
+        let file = try XCTUnwrap(library.files[59])
+        let real = try await AVURLAsset(url: file).load(.duration).seconds
+        print("ESSAI durée du hizb 59 :", real, "dernier repère :", marks.last!)
+        XCTAssertGreaterThan(real, marks.last!)
+
+        player.open(59, inTour: false)
+        try await wait("lecture", 20) { player.isPlaying && player.hizb == 59 }
+        try await Task.sleep(nanoseconds: 4_000_000_000)
+        print("ESSAI position après 4 s :", player.time)
+        XCTAssertGreaterThan(player.time, 2)
+
+        // Passage ajouté : silences coupés, tirage, reprise au bon verset.
+        let from = Quran.verse(78, 6), to = Quran.verse(78, 10)
+        try await library.addPassage(try makeSound(3, level: 0.1), name: "essai", from: from, to: to)
+        let p = try XCTUnwrap(library.passages.last)
+        print("ESSAI voix détectée de", p.start, "à", p.end, "niveau", p.level)
+        XCTAssertEqual(p.start, 0.88, accuracy: 0.06)
+        XCTAssertEqual(p.end, 4.35, accuracy: 0.06)
+
+        var hits = 0, tries = 0
+        while hits == 0 || hits == tries {
+            tries += 1
+            if tries > 40 { XCTFail("Le tirage ne varie pas : \(hits)/\(tries)"); break }
+            player.stop()
+            player.open(59, inTour: false)
+            try await wait("ouverture", 20) { player.hizb == 59 }
+            if player.spans.contains(where: { $0.piece.passage == p.id }) { hits += 1 }
+        }
+        print("ESSAI tirage :", hits, "/", tries)
+        while !player.spans.contains(where: { $0.piece.passage == p.id }) {
+            player.stop(); player.open(59, inTour: false)
+            try await wait("ouverture", 20) { player.hizb == 59 }
+        }
+        XCTAssertEqual(player.spans.count, 3)
+        let low = Quran.bounds(59).lowerBound
+        let cut = marks[to + 1 - low] - marks[from - low]
+        XCTAssertEqual(player.duration, real - cut + (p.end - p.start), accuracy: 0.3)
+        XCTAssertEqual(player.spans[1].start, marks[from - low], accuracy: 0.05)
+
+        // Traverser les deux raccords.
+        player.seek(to: player.spans[1].start - 1)
+        let t0 = Date()
+        try await wait("raccords", 20) { player.time > player.spans[2].start + 1 }
+        let expected = p.end - p.start + 2
+        print("ESSAI raccords en", Date().timeIntervalSince(t0), "s, attendu", expected)
+        XCTAssertLessThan(Date().timeIntervalSince(t0), expected + 1.5)
+
+        // Fin du hizb, en boucle : mesure du blanc.
+        player.repeats = true
+        player.seek(to: player.duration - 12)
+        try await Task.sleep(nanoseconds: 8_000_000_000)
+        try await wait("reprise", 20) { player.time > 0.6 && player.time < 8 }
+        print("ESSAI boucle reprise, position", player.time, "écoutes", player.stats.counts[59] ?? 0)
+        XCTAssertTrue(player.isPlaying)
+
+        // Position retrouvée après une pause dans la tournée.
+        player.repeats = false
+        player.continueTourHere()
+        player.seek(to: 100)
+        player.pause()
+        XCTAssertEqual(player.tour.time, 100, accuracy: 0.5)
+        player.stop()
+        let again = Player(library: library)
+        XCTAssertEqual(again.tour.hizb, 59)
+        again.resumeTour()
+        try await wait("reprise de la tournée", 20) { again.hizb == 59 }
+        XCTAssertEqual(again.time, 100, accuracy: 1.5)
+        again.stop()
+        library.deletePassage(p)
+    }
+}

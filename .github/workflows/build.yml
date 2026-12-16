@@ -1,6 +1,7 @@
 name: Compiler l'app
 on:
   push:
+    paths: [Sources/**, Resources/**]
   workflow_dispatch:
 jobs:
   build:

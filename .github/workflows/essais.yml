@@ -1,0 +1,31 @@
+name: Essayer sur un iPhone simulé
+on:
+  push:
+    branches: [main]
+    paths: [Tests/**, UITests/**, .github/workflows/essais.yml]
+  workflow_dispatch:
+jobs:
+  essais:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate && mkdir -p /tmp/captures
+      - name: Essais
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl list devices available | grep "$ID"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b
+          xcodebuild test -project Hizb.xcodeproj -scheme Hizb -destination "id=$ID" \
+            -parallel-testing-enabled NO -resultBundlePath essais.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee essais.log | grep -E "error:|ESSAI|Test Case|TEST|Trop long|Fatal" 
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: essais
+          path: |
+            /tmp/captures
+            essais.log
