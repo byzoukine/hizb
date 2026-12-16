@@ -7,9 +7,15 @@ final class PlaybackTests: XCTestCase {
     private func wait(_ what: String, _ seconds: Double, _ ready: () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !ready() {
-            if Date() > end { XCTFail("Trop long : \(what)"); throw CancellationError() }
+            if Date() > end { XCTFail("Trop long : \(what). \(state())"); throw CancellationError() }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
+    }
+
+    private var player: Player?
+    private func state() -> String {
+        guard let p = player else { return "" }
+        return "ESSAI état : hizb \(String(describing: p.hizb)), lecture \(p.isPlaying), temps \(p.time)/\(p.duration), morceaux \(p.spans.count), message \(p.library.message ?? "aucun")"
     }
 
     /// Un son avec une seconde de silence avant et après.
@@ -57,6 +63,7 @@ final class PlaybackTests: XCTestCase {
 
     func testDownloadPlayAndPassage() async throws {
         let library = Library(), player = Player(library: library)
+        self.player = player
         // Hizb 59 : vrai téléchargement, verset par verset.
         if library.files[59] == nil { library.download(59) }
         try await wait("téléchargement", 420) { library.files[59] != nil || library.message != nil }

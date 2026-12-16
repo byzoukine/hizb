@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: [Tests/**, UITests/**, .github/workflows/essais.yml]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   essais:
     runs-on: macos-latest
@@ -22,10 +24,10 @@ jobs:
           xcodebuild test -project Hizb.xcodeproj -scheme Hizb -destination "id=$ID" \
             -parallel-testing-enabled NO -resultBundlePath essais.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee essais.log | grep -E "error:|ESSAI|Test Case|TEST|Trop long|Fatal" 
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: essais
-          path: |
-            /tmp/captures
-            essais.log
+      - name: Ranger les captures dans la branche « captures »
+        if: always()
+        run: |
+          mkdir sortie && cp -R /tmp/captures sortie/ && cp essais.log sortie/
+          cd sortie && git init -q -b captures && git add -A
+          git -c user.name=essais -c user.email=essais@users.noreply.github.com commit -qm "Captures des essais"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" captures
