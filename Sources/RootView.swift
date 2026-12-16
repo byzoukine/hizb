@@ -38,14 +38,21 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Backdrop()
-            // L'accueil reste en place pour garder sa position dans la liste.
-            HomeView().opacity(tab == .khatma ? 1 : 0).accessibilityHidden(tab != .khatma).allowsHitTesting(tab == .khatma)
-            switch tab {
-            case .khatma: EmptyView()
-            case .stats: StatsView().transition(slide)
-            case .scope: ScopeView().transition(slide)
-            case .edit: PassagesView().transition(slide)
+            ZStack {
+                // L'accueil reste en place pour garder sa position dans la liste.
+                HomeView().opacity(tab == .khatma ? 1 : 0).accessibilityHidden(tab != .khatma).allowsHitTesting(tab == .khatma)
+                switch tab {
+                case .khatma: EmptyView()
+                case .stats: StatsView().transition(slide)
+                case .scope: ScopeView().transition(slide)
+                case .edit: PassagesView().transition(slide)
+                }
             }
+            // Le contenu s'efface avant de passer sous l'heure.
+            .mask(VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                Color.black
+            }.ignoresSafeArea(edges: .bottom))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {

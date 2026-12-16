@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths: [Tests/**, UITests/**, .github/workflows/essais.yml]
   workflow_dispatch:
+concurrency:
+  group: essais
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:

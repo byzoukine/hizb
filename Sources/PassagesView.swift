@@ -138,7 +138,7 @@ struct AddPassageView: View {
             Text(title).foregroundStyle(theme.mut)
             HStack(spacing: 8) {
                 Picker("السورة", selection: Binding(get: { surahs[i] }, set: { choose($0, i) })) {
-                    ForEach(Quran.shared.surahs) { Text("\($0.id). \($0.ar)").tag($0.id) }
+                    ForEach(Quran.shared.surahs) { Text("\($0.id)  \($0.ar)").tag($0.id) }
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
