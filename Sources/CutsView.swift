@@ -196,8 +196,16 @@ private struct InstantView: View {
 
 /// « 1:05:30 », « 65:30 » ou « 3930 » en secondes. Accepte aussi les chiffres arabes.
 func seconds(_ text: String) -> Double? {
-    let latin = String(text.trimmingCharacters(in: .whitespaces).map { c in c.wholeNumberValue.flatMap { $0 < 10 ? Character(String($0)) : nil } ?? c })
-    let parts = latin.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
-    guard (1...3).contains(parts.count), !parts.contains(where: { $0 == nil || $0! < 0 }) else { return nil }
-    return Double(parts.reduce(0) { $0 * 60 + $1! })
+    var latin = ""
+    for c in text.trimmingCharacters(in: .whitespaces) {
+        if let n = c.wholeNumberValue, n < 10 { latin += String(n) } else { latin.append(c) }
+    }
+    let parts = latin.split(separator: ":", omittingEmptySubsequences: false)
+    guard (1...3).contains(parts.count) else { return nil }
+    var total = 0
+    for part in parts {
+        guard let n = Int(part), (0..<100_000).contains(n) else { return nil }
+        total = total * 60 + n
+    }
+    return Double(total)
 }

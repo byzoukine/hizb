@@ -76,8 +76,10 @@ struct Stats: Codable {
     /// Numéro du jour, pour savoir si deux jours se suivent.
     private static func ordinal(_ key: String) -> Int {
         let (y0, m, d) = parts(key), y = m <= 2 ? y0 - 1 : y0, era = y / 400, yoe = y - era * 400
-        let doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1
-        return era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let shifted: Int = m > 2 ? m - 3 : m + 9
+        let doy: Int = (153 * shifted + 2) / 5 + d - 1
+        let doe: Int = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe
     }
 
     var today: Double { days[Self.key(Date())] ?? 0 }
@@ -164,8 +166,14 @@ struct Stats: Codable {
 
     /// Les hizbs les moins écoutés d'abord, puis les plus anciens.
     func weakest(_ scope: Set<Int>) -> [Int] {
-        let keyed = scope.map { (h: $0, n: counts[$0] ?? 0, day: last($0) ?? "") }
-        return keyed.sorted { ($0.n, $0.day, $0.h) < ($1.n, $1.day, $1.h) }.map { $0.h }
+        var days: [Int: String] = [:]
+        for h in scope { days[h] = last(h) ?? "" }
+        return scope.sorted { a, b in
+            let x = counts[a] ?? 0, y = counts[b] ?? 0
+            if x != y { return x < y }
+            let p = days[a] ?? "", q = days[b] ?? ""
+            return p == q ? a < b : p < q
+        }
     }
 }
 

@@ -29,9 +29,20 @@ struct SoundProfile {
             let (first, e) = try scan(asset, track, range: range)
             guard e.count >= 5 else { return time }
             // Moyenne sur 100 ms, puis le creux le plus proche de l'instant donné.
-            let smooth = (2..<(e.count - 2)).map { i in (at: first + (Double(i) + 0.5) * step, value: e[(i - 2)...(i + 2)].reduce(0, +) / 5) }
-            let low = smooth.map { $0.value }.min() ?? 0
-            return smooth.filter { $0.value <= low * 2 + 1e-9 }.min { abs($0.at - time) < abs($1.at - time) }?.at ?? time
+            var places: [Double] = [], values: [Double] = []
+            for i in 2..<(e.count - 2) {
+                let sum: Double = e[i - 2] + e[i - 1] + e[i] + e[i + 1] + e[i + 2]
+                places.append(first + (Double(i) + 0.5) * step)
+                values.append(sum / 5)
+            }
+            let low: Double = values.min() ?? 0
+            let ceiling: Double = low * 2 + 1e-9
+            var best = time, gap = Double.infinity
+            for i in places.indices where values[i] <= ceiling && abs(places[i] - time) < gap {
+                best = places[i]
+                gap = abs(best - time)
+            }
+            return best
         }.value
     }
 

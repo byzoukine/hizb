@@ -92,7 +92,8 @@ struct Continuous: Codable {
     }()
     /// Place probable du début de `verse` dans un enregistrement qui va de `from` à `to`, entre 0 et 1.
     static func share(of verse: Int, from: Int, to: Int) -> Double {
-        (line[verse - 1] - line[from - 1]) / (line[to] - line[from - 1])
+        let whole: Double = line[to] - line[from - 1]
+        return (line[verse - 1] - line[from - 1]) / whole
     }
     /// Verset probable à cet endroit de l'enregistrement.
     static func verse(at share: Double, from: Int, to: Int) -> Int {
