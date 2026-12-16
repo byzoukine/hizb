@@ -68,7 +68,7 @@ def one(s):
         if c<.9:
             c2,x2,_=find(e,etop,V[i],m[i])
             if c2>c+.03:c,x=c2,x2
-        ok=c>.85 and x>st
+        ok=bool(c>.85 and x>st)
         if ok:
             lo=int(max(st*100+20,x*100-35));z=k[lo:int(x*100)+1]
             new=round((lo+int(z.argmin()))/100,2) if len(z) else round(x,2);st=x
@@ -79,7 +79,7 @@ def one(s):
 D={}
 with cf.ThreadPoolExecutor(3) as ex:
     for s,o,rows in ex.map(one,range(1,115)):D[s]=o;log+=rows
-os.makedirs('sortie',exist_ok=True);json.dump(log,open('sortie/controle.json','w'))
+os.makedirs('sortie',exist_ok=True);json.dump(log,open('sortie/controle.json','w'),default=float)
 out=[]
 for n,h in enumerate(Q['hizbs'],1):
     parts=[];marks=[];t=0.0
@@ -93,8 +93,8 @@ for n,h in enumerate(Q['hizbs'],1):
         t+=(j-i)*f
     out.append(dict(parts=[{'s':q['s'],'from':q['from_'],'to':q['to'],'size':q['size']} for q in parts],marks=marks,length=round(t,3)))
 os.makedirs('sortie',exist_ok=True)
-json.dump(dict(base='https://download.quranicaudio.com/quran/yasser_ad-dussary/',hizbs=out),open('sortie/dossari.json','w'),separators=(',',':'))
-json.dump(log,open('sortie/controle.json','w'))
+json.dump(dict(base='https://download.quranicaudio.com/quran/yasser_ad-dussary/',hizbs=out),open('sortie/dossari.json','w'),separators=(',',':'),default=float)
+json.dump(log,open('sortie/controle.json','w'),default=float)
 # Contrôle : télécharge par plages, réunit, compare la durée réelle.
 for n in (1,59,60):
     d=b'';codes=[]
