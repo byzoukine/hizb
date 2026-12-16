@@ -38,41 +38,42 @@ def frames(d):
     return pos,last,rates,skipped
 starts={(h['parts'][0]['s'],h['parts'][0]['a']) for h in Q['hizbs'] if h['parts'][0]['a']>1}
 random.seed(1);log=[]
-def find(e,v,g,head):
-    """Cherche le début (ou la fin) du verset v dans la sourate e, autour de g secondes."""
-    top=np.percentile(v,90);on=np.where(v>top-25)[0];lo=top-45
-    if head:p=v[on[0]:on[0]+500]
-    else:p=v[max(0,on[-1]-499):on[-1]+1]
-    p=np.clip(p,lo,None);n=len(p);p0=(p-p.mean());best=(-1,0)
-    i0=max(0,int((g-8)*100)-(0 if head else n));i1=min(len(e)-n,int((g+8)*100)+(0 if head else 0))
-    off=np.percentile(e,90)-top
-    for i in range(i0,max(i0+1,i1)):
-        w=np.clip(e[i:i+n]-off,lo,None)
-        if len(w)<n:break
-        w=w-w.mean();c=float((w*p0).sum()/(np.sqrt((w*w).sum()*(p0*p0).sum())+1e-9))
-        if c>best[0]:best=(c,i)
-    return best[0],(best[1] if head else best[1]+n)/100
+def corr(e,p,i0,i1):
+    n=len(p);i0=max(0,i0);i1=min(len(e)-n,i1)
+    if i1<=i0 or p.std()<1e-6:return -1,0
+    w=np.lib.stride_tricks.sliding_window_view(e[i0:i1+n],n);w=w-w.mean(1,keepdims=True);q=p-p.mean()
+    c=(w@q)/(np.sqrt((w*w).sum(1)*(q*q).sum())+1e-6);j=int(c.argmax());return float(c[j]),i0+j
+def find(e,etop,v,g,tail=None):
+    """Début de la voix du verset v près de g secondes."""
+    top=np.percentile(v,90);on=np.where(v>top-25)[0];p=np.clip(v[on[0]:on[0]+600]-top,-45,None)
+    E=np.clip(e-etop,-45,None);best=(-1,0)
+    for r in (150,1000,3000):
+        c=corr(E,p,int(g*100)-r,int(g*100)+r)
+        if c[0]>best[0]+.03:best=c
+        if best[0]>.93:break
+    return best[0],best[1]/100,(on[-1]-on[0]+1)/100
 def verse(s,a):
     return env(req(f'https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/{s:03d}{a:03d}.mp3')[2])
 def one(s):
     a,b=A[str(s)],B[str(s)];_,hd,d=req(a['url']);assert len(d)==a['size'],(s,len(d),a['size'])
     pos,last,rates,sk=frames(d);e=env(d);k=np.convolve(e,np.ones(5)/5,'same');m=list((b if a['missing'] else a)['marks'])
-    src=b if a['missing'] else a
-    same=abs(a['length']-b['length'])<1 and not a['missing'];rows=[]
-    for i in range(1,len(m)):
-        why=[]
-        if (s,i+1) in starts:why.append('hizb')
-        if not same or abs(m[i]-b['marks'][i])>.3:why.append('ecart')
-        if abs(src['shift'][i])>.6 or src['depth'][i]<12:why.append('doute')
-        if not why and random.random()<.03:why.append('temoin')
-        if not why:continue
-        c1,end=find(e,verse(s,i),m[i],False);c2,st=find(e,verse(s,i+1),m[i],True)
-        new=m[i];ok=c1>.85 and c2>.85 and -.3<st-end<6
+    etop=np.percentile(e,90);rows=[];n=len(m);voice=[None]*(n+1)
+    with cf.ThreadPoolExecutor(5) as ex:V=list(ex.map(lambda x:verse(s,x),range(1,n+1)))
+    st=0.0
+    for i in range(1,n):
+        pv=V[i-1];t=np.percentile(pv,90);on=np.where(pv>t-25)[0];dur=(on[-1]-on[0]+1)/100
+        # le verset 1 peut être précédé de la basmala : on part alors du repère publié
+        guess=m[i] if i==1 else st+dur
+        c,x,_=find(e,etop,V[i],guess)
+        if c<.9:
+            c2,x2,_=find(e,etop,V[i],m[i])
+            if c2>c+.03:c,x=c2,x2
+        ok=c>.85 and x>st
         if ok:
-            x0,x1=int(end*100),max(int(end*100)+1,int(st*100));z=k[x0:x1+1];q=np.where(z<=z.min()+3)[0]
-            new=round((x0+q[len(q)//2])/100,2)
-        rows.append([s,i+1,'+'.join(why),m[i],b['marks'][i] if same else None,round(c1,3),round(c2,3),round(end,2),round(st,2),new,ok])
-        if ok:m[i]=new
+            lo=int(max(st*100+20,x*100-35));z=k[lo:int(x*100)+1]
+            new=round((lo+int(z.argmin()))/100,2) if len(z) else round(x,2);st=x
+        else:new=None;st=guess
+        rows.append([s,i+1,m[i],round(guess,2),round(c,3),round(x,2),new,ok]);m[i]=new if ok else round(guess,2)
     top=np.percentile(e,90);on=np.where(k>top-42)[0]
     return s,dict(marks=m,pos=pos,last=last,rates=rates,skipped=sk,first=max(0,on[0]/100-.35),stop=min(len(e)/100,on[-1]/100+.9),length=len(e)/100,size=len(d)),rows
 D={}
@@ -104,6 +105,7 @@ for n in (1,59,60):
     print('RAPPORT hizb',n,'codes',set(codes),'Mo',round(len(d)/1e6,1),'prévu',out[n-1]['length'],'réel',round(len(env(d))/100,2),'alertes',r.count('\n'),r[:200].replace('\n',' | '))
 print('RAPPORT formats',{tuple(o['rates']) for o in D.values()},'octets hors trames',max((o['skipped'],s) for s,o in D.items()))
 print('RAPPORT silences début max',max((round(o['first'],2),s) for s,o in D.items()),'fin max',max((round(o['length']-o['stop'],2),s) for s,o in D.items()))
-for w in ('temoin','hizb','ecart','doute'):
-    r=[x for x in log if w in x[2]];print('RAPPORT',w,len(r),'confirmés',sum(x[-1] for x in r),'corrigés >0.25 s',sum(x[-1] and abs(x[9]-x[3])>.25 for x in r),'>1 s',sum(x[-1] and abs(x[9]-x[3])>1 for x in r))
+print('RAPPORT ayas',len(log),'confirmées',sum(x[-1] for x in log),'déplacées >0.25 s',sum(x[-1] and abs(x[6]-x[2])>.25 for x in log),'>1 s',sum(x[-1] and abs(x[6]-x[2])>1 for x in log))
+print('RAPPORT accord minimal',np.percentile([x[4] for x in log],[0,1,5,50]).round(3),'saut contre prévision p50/p95/p99/max',np.percentile([abs(x[5]-x[3]) for x in log if x[-1] and x[1]>2],[50,95,99,100]).round(2))
+for x in [x for x in log if not x[-1]][:40]:print('RAPPORT non confirmée',x)
 print('RAPPORT non croissants',[n for n,o in enumerate(out,1) if any(b<=a for a,b in zip(o['marks'],o['marks'][1:])) or o['marks'][-1]>=o['length']],'Mo total',round(sum(p['to']-p['from'] for o in out for p in o['parts'])/1e6))
