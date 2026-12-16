@@ -311,7 +311,7 @@ final class Library: ObservableObject {
                 throw AppError("تعذرت قراءة الملف \(u.lastPathComponent).")
             }
             let range = try await source.load(.timeRange)
-            try track.insertTimeRange(range, of: source, at: at)
+            try withExtendedLifetime(asset) { try track.insertTimeRange(range, of: source, at: at) }
             at = CMTimeAdd(at, range.duration)
         }
         guard let export = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetAppleM4A)

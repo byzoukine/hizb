@@ -153,6 +153,8 @@ final class Player: NSObject, ObservableObject {
         let scale: CMTimeScale = 44_100, range = Quran.bounds(hizb)
         var at = CMTime.zero, spans: [Span] = []
         var tracks: [AVMutableCompositionTrack] = []
+        // Une piste ne retient pas son fichier : sans ces références, l'insertion échoue.
+        var assets: [AVURLAsset] = []
         let used = plan.compactMap { $0.passage.flatMap { library.passage($0) } }
         // Les volumes ne peuvent que baisser : si un passage est trop faible, c'est la récitation qui descend un peu.
         var baseVolume = 1.0, level: Double?
@@ -162,7 +164,9 @@ final class Player: NSObject, ObservableObject {
         for piece in plan {
             let source: AVAssetTrack, part: CMTimeRange, target: AVMutableCompositionTrack?
             if let id = piece.passage, let p = library.passage(id) {
-                guard let t = try await AVURLAsset(url: library.url(of: p), options: precise).loadTracks(withMediaType: .audio).first else {
+                let asset = AVURLAsset(url: library.url(of: p), options: precise)
+                assets.append(asset)
+                guard let t = try await asset.loadTracks(withMediaType: .audio).first else {
                     throw AppError("تعذرت قراءة المقطع \(p.name).")
                 }
                 source = t
@@ -173,7 +177,9 @@ final class Player: NSObject, ObservableObject {
                 target = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
             } else {
                 if base == nil {
-                    guard let t = try await AVURLAsset(url: file, options: precise).loadTracks(withMediaType: .audio).first else {
+                    let asset = AVURLAsset(url: file, options: precise)
+                    assets.append(asset)
+                    guard let t = try await asset.loadTracks(withMediaType: .audio).first else {
                         throw AppError("تعذرت قراءة الحزب \(hizb).")
                     }
                     base = (t, try await t.load(.timeRange).duration)
@@ -187,7 +193,7 @@ final class Player: NSObject, ObservableObject {
                 part = CMTimeRange(start: start, end: CMTimeMinimum(end, base!.length))
             }
             guard let target else { throw AppError("تعذر تجهيز الصوت.") }
-            try target.insertTimeRange(part, of: source, at: at)
+            try withExtendedLifetime(assets) { try target.insertTimeRange(part, of: source, at: at) }
             tracks.append(target)
             spans.append(Span(piece: piece, start: at.seconds, length: part.duration.seconds))
             at = CMTimeAdd(at, part.duration)
