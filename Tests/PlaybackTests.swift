@@ -153,6 +153,14 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Stats.self, from: JSONEncoder().encode(s)).log, s.log)
     }
 
+    func testPack() {
+        let pack = Pack.haram
+        XCTAssertEqual(pack.surahs.map(\.s), Array(1...114))
+        XCTAssertEqual(Set(pack.surahs.map(\.file)).count, 114)
+        let old = "{\"id\":\"a\",\"name\":\"b\",\"file\":\"c.mp3\",\"from\":8,\"to\":293,\"start\":0.5,\"end\":7000,\"level\":-20}"
+        XCTAssertNil(try JSONDecoder().decode(Passage.self, from: Data(old.utf8)).group)
+    }
+
     func testTyping() {
         XCTAssertEqual(seconds("1:05:30"), 3930)
         XCTAssertEqual(seconds("65:30"), 3930)

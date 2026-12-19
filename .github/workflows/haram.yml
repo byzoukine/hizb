@@ -1,0 +1,12 @@
+name: Contrôle du mushaf du Haram
+on:
+  push:
+    paths: [outils/haram.py, Resources/haram.json, .github/workflows/haram.yml]
+jobs:
+  controle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ffmpeg >/dev/null
+      - run: python3 -u outils/haram.py

@@ -12,6 +12,8 @@ struct PassagesView: View {
     @State private var cutting: Passage?
     @State private var preview: AVAudioPlayer?
     @State private var previewID: String?
+    @State private var opened: Set<String> = []
+    @State private var groupToDelete: String?
 
     var body: some View {
         ScrollView {
@@ -19,7 +21,9 @@ struct PassagesView: View {
                 Text("تعديل").font(.ruqaa(38))
                 Text("حين تصل إلى آيات أحد هذه المقاطع، يختار التطبيق عشوائيًا بين التلاوة الأصلية ومقاطعك لنفس الآيات.")
                     .foregroundStyle(theme.mut)
-                ForEach(library.passages) { row($0).transition(.opacity.combined(with: .offset(y: 12))) }
+                packCard(Pack.haram)
+                ForEach(groups, id: \.self) { folder($0) }
+                ForEach(library.passages.filter { $0.group == nil }) { row($0).transition(.opacity.combined(with: .offset(y: 12))) }
                 WideButton(title: "إضافة مقطع") { stopPreview(); adding = true }.padding(.top, 10)
             }
             .padding(20)
@@ -29,6 +33,16 @@ struct PassagesView: View {
         .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
         .sheet(item: $cutting) { CutsView(id: $0.id).arabic(theme) }
         .onDisappear { stopPreview() }
+        .onChange(of: library.pack == nil) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
+        .alert("حذف المجلد كله؟", isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }), presenting: groupToDelete) { g in
+            Button("حذف", role: .destructive) {
+                stopPreview()
+                let ids = Set(library.passages.filter { $0.group == g }.map(\.id))
+                if player.spans.contains(where: { $0.piece.passage.map(ids.contains) == true }) { player.stop() }
+                library.deleteGroup(g)
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: { g in Text("ستُحذف كل مقاطع «\(g)» وبدايات الأحزاب التي حددتها فيها.") }
         .alert("حذف المقطع؟", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), presenting: toDelete) { p in
             Button("حذف", role: .destructive) {
                 stopPreview()
@@ -37,6 +51,72 @@ struct PassagesView: View {
             }
             Button("إلغاء", role: .cancel) {}
         } message: { Text($0.name) }
+    }
+
+    /// Dossiers, dans l'ordre où ils apparaissent.
+    private var groups: [String] {
+        var out: [String] = []
+        for p in library.passages { if let g = p.group, !out.contains(g) { out.append(g) } }
+        return out
+    }
+
+    private func packCard(_ pack: Pack) -> some View {
+        let have = library.surahs(in: pack.name).count, total = pack.surahs.count
+        return Group {
+            if have < total {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(pack.name).font(.ui(18, bold: true))
+                    Text(pack.detail + "، \(total) سورة، نحو 1.5 غيغابايت. يُفضّل اتصال Wi-Fi.").font(.ui(14)).foregroundStyle(theme.mut)
+                    if let p = library.pack {
+                        Text("السورة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
+                        ProgressView(value: (Double(p.done) + p.current) / Double(p.total)).tint(theme.gold)
+                        Text("اترك التطبيق مفتوحًا حتى ينتهي التنزيل.").font(.ui(13)).foregroundStyle(theme.mut)
+                        Button("إيقاف") { library.stopPack() }.foregroundStyle(theme.red).frame(minHeight: 44)
+                    } else {
+                        WideButton(title: have == 0 ? "تنزيل السور كلها" : "متابعة التنزيل (\(have) من \(total))") { library.downloadPack(pack) }
+                    }
+                }
+                .padding(16)
+                .background(theme.surf, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.line, lineWidth: 1))
+            }
+        }
+    }
+
+    private func folder(_ g: String) -> some View {
+        let items = library.passages.filter { $0.group == g }.sorted { $0.from < $1.from }
+        let open = opened.contains(g), marked = items.filter { !$0.crossed.isEmpty }
+        let done = marked.filter { ($0.cuts?.count ?? 0) == $0.crossed.count }.count
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(.snappy(duration: 0.3)) { if open { opened.remove(g) } else { opened.insert(g) } }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: open ? "folder.fill" : "folder").font(.title2).foregroundStyle(theme.gold)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(g).font(.ui(17, bold: true))
+                            Text("\(items.count) سورة" + (marked.isEmpty ? "" : "، بدايات الأحزاب مكتملة في \(done) من \(marked.count)"))
+                                .font(.ui(13)).foregroundStyle(theme.mut)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down").rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.mut)
+                    }
+                    .frame(minHeight: 72).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("dossier")
+                Menu {
+                    Button(role: .destructive) { groupToDelete = g } label: { Label("حذف المجلد", systemImage: "trash") }
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .accessibilityLabel("خيارات المجلد")
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+            if open {
+                LazyVStack(spacing: 0) { ForEach(items) { row($0).padding(.leading, 18) } }
+                    .transition(.opacity)
+            }
+        }
     }
 
     private func row(_ p: Passage) -> some View {

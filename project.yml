@@ -14,8 +14,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "0.8"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "0.9"
+        CFBundleVersion: "4"
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
         UIBackgroundModes: [audio]

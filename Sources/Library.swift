@@ -23,6 +23,8 @@ struct Passage: Codable, Identifiable, Equatable {
     let level: Double
     /// Instant où commence chaque hizb traversé, quand l'utilisateur l'a donné. Les autres restent attachés au précédent.
     var cuts: [Int: Double]?
+    /// Dossier où ranger le morceau dans تعديل. Rien : hors dossier.
+    var group: String?
 
     /// Hizbs dont le début tombe à l'intérieur de l'enregistrement.
     var crossed: [Int] {
@@ -70,6 +72,9 @@ final class Library: ObservableObject {
     @Published private(set) var progress = 0.0
     @Published private(set) var isDownloadingAll = false
     @Published var message: String?
+    /// Téléchargement d'une collection : sourates terminées sur le total, et part du fichier en cours.
+    @Published private(set) var pack: (done: Int, total: Int, current: Double)?
+    private var packJob: Task<Void, Never>?
 
     private var job: Task<Void, Never>?
     private let root: URL
@@ -130,15 +135,17 @@ final class Library: ObservableObject {
 
     /// Copie le fichier dans l'app après avoir vérifié qu'il contient bien du son.
     @discardableResult
-    func addPassage(_ source: URL, name: String, from: Int, to: Int) async throws -> Passage {
+    func addPassage(_ source: URL, name: String, from: Int, to: Int, group: String? = nil, move: Bool = false) async throws -> Passage {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
         let sound = try await SoundProfile.measure(source)
         let id = UUID().uuidString, fm = FileManager.default
-        let p = Passage(id: id, name: name, file: id + "." + source.pathExtension.lowercased(), from: from, to: to,
+        var p = Passage(id: id, name: name, file: id + "." + source.pathExtension.lowercased(), from: from, to: to,
                         start: sound.start, end: sound.end, level: sound.level)
+        p.group = group
         try fm.createDirectory(at: folder("passages"), withIntermediateDirectories: true)
-        try fm.copyItem(at: source, to: url(of: p))
+        // Déplacer plutôt que copier : un gros fichier téléchargé n'occupe pas deux fois la place.
+        if move { try fm.moveItem(at: source, to: url(of: p)) } else { try fm.copyItem(at: source, to: url(of: p)) }
         passages.append(p)
         persist()
         return p
@@ -171,6 +178,76 @@ final class Library: ObservableObject {
         guard let level = try? await SoundProfile.measure(file, limit: 180).level else { return nil }
         UserDefaults.standard.set(level, forKey: key)
         return level
+    }
+
+    // MARK: Collections de sourates complètes
+
+    /// Sourates déjà présentes dans ce dossier.
+    func surahs(in group: String) -> Set<Int> {
+        Set(passages.filter { $0.group == group }.map { Quran.place($0.from).surah })
+    }
+
+    /// Télécharge, une sourate après l'autre, celles qui manquent. Reprend où il s'est arrêté.
+    func downloadPack(_ pack: Pack) {
+        guard packJob == nil else { return }
+        let missing = pack.surahs.filter { !surahs(in: pack.name).contains($0.s) }
+        guard !missing.isEmpty else { return }
+        let free = (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+        let need = Int64(missing.count) * pack.average
+        if free < need + 500_000_000 {
+            message = "المساحة غير كافية: يلزم نحو \(need / 1_000_000_000 + 1) غيغابايت، والمتاح \(free / 1_000_000_000) فقط."
+            return
+        }
+        self.pack = (pack.surahs.count - missing.count, pack.surahs.count, 0)
+        packJob = Task { [weak self] in
+            for item in missing {
+                guard let self, !Task.isCancelled else { break }
+                do {
+                    let file = try await self.fetchWhole(URL(string: pack.base + item.file)!)
+                    let s = item.s
+                    try await self.addPassage(file, name: Quran.shared.surahs[s - 1].ar, from: Quran.verse(s, 1),
+                                              to: Quran.verse(s, Quran.ayahCounts[s - 1]), group: pack.name, move: true)
+                    if let done = self.pack { self.pack = (done.done + 1, done.total, 0) }
+                } catch {
+                    if !Task.isCancelled { self.message = "توقف التنزيل عند سورة \(Quran.shared.surahs[item.s - 1].ar). اضغط «متابعة» لإكماله." }
+                    break
+                }
+            }
+            self?.pack = nil
+            self?.packJob = nil
+        }
+    }
+
+    func stopPack() { packJob?.cancel() }
+
+    /// Fichier entier dans un dossier temporaire, avec la progression.
+    private func fetchWhole(_ url: URL) async throws -> URL {
+        let watch = TaskWatch()
+        let ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                if let self, let f = watch.task?.progress.fractionCompleted, let p = self.pack { self.pack = (p.done, p.total, f) }
+            }
+        }
+        defer { ticker.cancel() }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        let (file, response) = try await withTaskCancellationHandler {
+            try await URLSession.shared.download(for: request, delegate: watch)
+        } onCancel: { watch.task?.cancel() }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            try? FileManager.default.removeItem(at: file)
+            throw AppError("الملف غير متوفر الآن.")
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + url.pathExtension)
+        try FileManager.default.moveItem(at: file, to: tmp)
+        return tmp
+    }
+
+    func deleteGroup(_ name: String) {
+        for p in passages where p.group == name { try? FileManager.default.removeItem(at: url(of: p)) }
+        passages.removeAll { $0.group == name }
+        persist()
     }
 
     func deletePassage(_ p: Passage) {
@@ -359,4 +436,26 @@ final class Library: ObservableObject {
             }
         }
     }
+}
+
+/// Collection de sourates complètes à télécharger dans تعديل.
+struct Pack: Decodable {
+    struct Item: Decodable { let s: Int; let file: String }
+    let name: String
+    let detail: String
+    let base: String
+    let surahs: [Item]
+    /// Taille moyenne d'une sourate, pour vérifier la place.
+    var average: Int64 { 13_000_000 }
+
+    static let haram: Pack = {
+        let url = Bundle.main.url(forResource: "haram", withExtension: "json")!
+        return try! JSONDecoder().decode(Pack.self, from: Data(contentsOf: url))
+    }()
+}
+
+/// Garde la tâche de téléchargement pour lire sa progression.
+private final class TaskWatch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    var task: URLSessionTask?
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { self.task = task }
 }

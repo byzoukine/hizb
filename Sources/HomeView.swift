@@ -64,7 +64,9 @@ struct HomeView: View {
                 .offset(y: w * 0.01)
             }
             .frame(height: 396)
-            Medal(icon: heroIcon, label: heroTitle, active: false) { player.resumeTour() }
+            Medal(icon: heroIcon, label: playingTour ? "إيقاف مؤقت" : heroTitle, active: playingTour) {
+                if playingTour { player.pause() } else { player.resumeTour() }
+            }
                 .padding(.top, -72)
                 .disabled(library.downloading == n)
             Text(heroTitle).font(.ui(17, bold: true))
@@ -73,7 +75,9 @@ struct HomeView: View {
     }
 
     private var needsDownload: Bool { library.files[player.tour.hizb] == nil && library.selected.remote != nil }
-    private var heroIcon: String { needsDownload ? "arrow.down" : "play.fill" }
+    /// La tournée est en train de jouer : le bouton devient pause.
+    private var playingTour: Bool { player.isPlaying && player.inTour }
+    private var heroIcon: String { playingTour ? "pause.fill" : needsDownload ? "arrow.down" : "play.fill" }
     private var heroTitle: String {
         if library.downloading == player.tour.hizb { return "جارٍ التنزيل \(Int(library.progress * 100))%" }
         if needsDownload { return "تنزيل واستماع" }

@@ -1,0 +1,463 @@
+{
+"name": "مصحف الحرم المكي",
+"detail": "تلاوات ياسر الدوسري في الحرم المكي، سورة سورة",
+"base": "https://media.altilawat.com/",
+"surahs": [
+{
+"s": 1,
+"file": "yaldosry-quran-2738.mp3"
+},
+{
+"s": 2,
+"file": "yaldosry-quran-2864.mp3"
+},
+{
+"s": 3,
+"file": "yaldosry-quran-2865.mp3"
+},
+{
+"s": 4,
+"file": "yaldosry-quran-2866.mp3"
+},
+{
+"s": 5,
+"file": "yaldosry-quran-2867.mp3"
+},
+{
+"s": 6,
+"file": "yaldosry-quran-2879.mp3"
+},
+{
+"s": 7,
+"file": "yaldosry-quran-2880.mp3"
+},
+{
+"s": 8,
+"file": "yaldosry-quran-2881.mp3"
+},
+{
+"s": 9,
+"file": "yaldosry-quran-2882.mp3"
+},
+{
+"s": 10,
+"file": "yaldosry-quran-2883.mp3"
+},
+{
+"s": 11,
+"file": "yaldosry-quran-2884.mp3"
+},
+{
+"s": 12,
+"file": "yaldosry-quran-2885.mp3"
+},
+{
+"s": 13,
+"file": "yaldosry-quran-2952.mp3"
+},
+{
+"s": 14,
+"file": "yaldosry-quran-2953.mp3"
+},
+{
+"s": 15,
+"file": "yaldosry-quran-2954.mp3"
+},
+{
+"s": 16,
+"file": "yaldosry-quran-2955.mp3"
+},
+{
+"s": 17,
+"file": "yaldosry-quran-2956.mp3"
+},
+{
+"s": 18,
+"file": "yaldosry-quran-2957.mp3"
+},
+{
+"s": 19,
+"file": "yaldosry-quran-2958.mp3"
+},
+{
+"s": 20,
+"file": "yaldosry-quran-2973.mp3"
+},
+{
+"s": 21,
+"file": "yaldosry-quran-2974.mp3"
+},
+{
+"s": 22,
+"file": "yaldosry-quran-2975.mp3"
+},
+{
+"s": 23,
+"file": "yaldosry-quran-2976.mp3"
+},
+{
+"s": 24,
+"file": "yaldosry-quran-2977.mp3"
+},
+{
+"s": 25,
+"file": "yaldosry-quran-2978.mp3"
+},
+{
+"s": 26,
+"file": "yaldosry-quran-2980.mp3"
+},
+{
+"s": 27,
+"file": "yaldosry-quran-2981.mp3"
+},
+{
+"s": 28,
+"file": "yaldosry-quran-2982.mp3"
+},
+{
+"s": 29,
+"file": "yaldosry-quran-2983.mp3"
+},
+{
+"s": 30,
+"file": "yaldosry-quran-2984.mp3"
+},
+{
+"s": 31,
+"file": "yaldosry-quran-2985.mp3"
+},
+{
+"s": 32,
+"file": "yaldosry-quran-2986.mp3"
+},
+{
+"s": 33,
+"file": "yaldosry-quran-2987.mp3"
+},
+{
+"s": 34,
+"file": "yaldosry-quran-2988.mp3"
+},
+{
+"s": 35,
+"file": "yaldosry-quran-2989.mp3"
+},
+{
+"s": 36,
+"file": "yaldosry-quran-2990.mp3"
+},
+{
+"s": 37,
+"file": "yaldosry-quran-3068.mp3"
+},
+{
+"s": 38,
+"file": "yaldosry-quran-2991.mp3"
+},
+{
+"s": 39,
+"file": "yaldosry-quran-2992.mp3"
+},
+{
+"s": 40,
+"file": "yaldosry-quran-2993.mp3"
+},
+{
+"s": 41,
+"file": "yaldosry-quran-2994.mp3"
+},
+{
+"s": 42,
+"file": "yaldosry-quran-3069.mp3"
+},
+{
+"s": 43,
+"file": "yaldosry-quran-2995.mp3"
+},
+{
+"s": 44,
+"file": "yaldosry-quran-2996.mp3"
+},
+{
+"s": 45,
+"file": "yaldosry-quran-2997.mp3"
+},
+{
+"s": 46,
+"file": "yaldosry-quran-2998.mp3"
+},
+{
+"s": 47,
+"file": "yaldosry-quran-2999.mp3"
+},
+{
+"s": 48,
+"file": "yaldosry-quran-3000.mp3"
+},
+{
+"s": 49,
+"file": "yaldosry-quran-3001.mp3"
+},
+{
+"s": 50,
+"file": "yaldosry-quran-3002.mp3"
+},
+{
+"s": 51,
+"file": "yaldosry-quran-3003.mp3"
+},
+{
+"s": 52,
+"file": "yaldosry-quran-3004.mp3"
+},
+{
+"s": 53,
+"file": "yaldosry-quran-3005.mp3"
+},
+{
+"s": 54,
+"file": "yaldosry-quran-3006.mp3"
+},
+{
+"s": 55,
+"file": "yaldosry-quran-3007.mp3"
+},
+{
+"s": 56,
+"file": "yaldosry-quran-3008.mp3"
+},
+{
+"s": 57,
+"file": "yaldosry-quran-3009.mp3"
+},
+{
+"s": 58,
+"file": "yaldosry-quran-3010.mp3"
+},
+{
+"s": 59,
+"file": "yaldosry-quran-3011.mp3"
+},
+{
+"s": 60,
+"file": "yaldosry-quran-3012.mp3"
+},
+{
+"s": 61,
+"file": "yaldosry-quran-3013.mp3"
+},
+{
+"s": 62,
+"file": "yaldosry-quran-3014.mp3"
+},
+{
+"s": 63,
+"file": "yaldosry-quran-3015.mp3"
+},
+{
+"s": 64,
+"file": "yaldosry-quran-3016.mp3"
+},
+{
+"s": 65,
+"file": "yaldosry-quran-3017.mp3"
+},
+{
+"s": 66,
+"file": "yaldosry-quran-3018.mp3"
+},
+{
+"s": 67,
+"file": "yaldosry-quran-3020.mp3"
+},
+{
+"s": 68,
+"file": "yaldosry-quran-3021.mp3"
+},
+{
+"s": 69,
+"file": "yaldosry-quran-3022.mp3"
+},
+{
+"s": 70,
+"file": "yaldosry-quran-3023.mp3"
+},
+{
+"s": 71,
+"file": "yaldosry-quran-3024.mp3"
+},
+{
+"s": 72,
+"file": "yaldosry-quran-3025.mp3"
+},
+{
+"s": 73,
+"file": "yaldosry-quran-3026.mp3"
+},
+{
+"s": 74,
+"file": "yaldosry-quran-3027.mp3"
+},
+{
+"s": 75,
+"file": "yaldosry-quran-3028.mp3"
+},
+{
+"s": 76,
+"file": "yaldosry-quran-3029.mp3"
+},
+{
+"s": 77,
+"file": "yaldosry-quran-3030.mp3"
+},
+{
+"s": 78,
+"file": "yaldosry-quran-3031.mp3"
+},
+{
+"s": 79,
+"file": "yaldosry-quran-3032.mp3"
+},
+{
+"s": 80,
+"file": "yaldosry-quran-3033.mp3"
+},
+{
+"s": 81,
+"file": "yaldosry-quran-3034.mp3"
+},
+{
+"s": 82,
+"file": "yaldosry-quran-3035.mp3"
+},
+{
+"s": 83,
+"file": "yaldosry-quran-3036.mp3"
+},
+{
+"s": 84,
+"file": "yaldosry-quran-3037.mp3"
+},
+{
+"s": 85,
+"file": "yaldosry-quran-3038.mp3"
+},
+{
+"s": 86,
+"file": "yaldosry-quran-3039.mp3"
+},
+{
+"s": 87,
+"file": "yaldosry-quran-3040.mp3"
+},
+{
+"s": 88,
+"file": "yaldosry-quran-3041.mp3"
+},
+{
+"s": 89,
+"file": "yaldosry-quran-3042.mp3"
+},
+{
+"s": 90,
+"file": "yaldosry-quran-3043.mp3"
+},
+{
+"s": 91,
+"file": "yaldosry-quran-3044.mp3"
+},
+{
+"s": 92,
+"file": "yaldosry-quran-3045.mp3"
+},
+{
+"s": 93,
+"file": "yaldosry-quran-3046.mp3"
+},
+{
+"s": 94,
+"file": "yaldosry-quran-3047.mp3"
+},
+{
+"s": 95,
+"file": "yaldosry-quran-3048.mp3"
+},
+{
+"s": 96,
+"file": "yaldosry-quran-3049.mp3"
+},
+{
+"s": 97,
+"file": "yaldosry-quran-3050.mp3"
+},
+{
+"s": 98,
+"file": "yaldosry-quran-3051.mp3"
+},
+{
+"s": 99,
+"file": "yaldosry-quran-3052.mp3"
+},
+{
+"s": 100,
+"file": "yaldosry-quran-3053.mp3"
+},
+{
+"s": 101,
+"file": "yaldosry-quran-3054.mp3"
+},
+{
+"s": 102,
+"file": "yaldosry-quran-3055.mp3"
+},
+{
+"s": 103,
+"file": "yaldosry-quran-3056.mp3"
+},
+{
+"s": 104,
+"file": "yaldosry-quran-3057.mp3"
+},
+{
+"s": 105,
+"file": "yaldosry-quran-3058.mp3"
+},
+{
+"s": 106,
+"file": "yaldosry-quran-3059.mp3"
+},
+{
+"s": 107,
+"file": "yaldosry-quran-3060.mp3"
+},
+{
+"s": 108,
+"file": "yaldosry-quran-3061.mp3"
+},
+{
+"s": 109,
+"file": "yaldosry-quran-3062.mp3"
+},
+{
+"s": 110,
+"file": "yaldosry-quran-3063.mp3"
+},
+{
+"s": 111,
+"file": "yaldosry-quran-3064.mp3"
+},
+{
+"s": 112,
+"file": "yaldosry-quran-3065.mp3"
+},
+{
+"s": 113,
+"file": "yaldosry-quran-3066.mp3"
+},
+{
+"s": 114,
+"file": "yaldosry-quran-3067.mp3"
+}
+]
+}
