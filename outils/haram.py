@@ -13,8 +13,9 @@ def one(it):
     f=json.loads(o).get('format',{});size=os.path.getsize(p);os.remove(p)
     return it['s'],'ok',float(f.get('duration',0)),size,f.get('tags',{}).get('title','')
 res=[]
+only={int(x) for x in sys.argv[1:]}
 with cf.ThreadPoolExecutor(6) as ex:
-    for r in ex.map(one,P['surahs']):res.append(r);print('LIGNE',r,flush=True)
+    for r in ex.map(one,[i for i in P['surahs'] if not only or i['s'] in only]):res.append(r);print('LIGNE',r,flush=True)
 tot=sum(r[3] for r in res);print('RAPPORT total Go',round(tot/1e9,2),'durée h',round(sum(r[2] for r in res)/3600,1))
 for s,st,d,size,t in res:
     ref=Q[str(s)]['length'];ratio=d/ref if ref else 0

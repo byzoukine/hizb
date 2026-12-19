@@ -9,4 +9,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q ffmpeg >/dev/null
-      - run: python3 -u outils/haram.py
+      - run: python3 -u outils/haram.py 39 38 40
