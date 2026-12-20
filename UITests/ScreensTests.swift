@@ -18,6 +18,17 @@ final class ScreensTests: XCTestCase {
         try shot("1-accueil")
         app.buttons["المظهر"].tap(); sleep(1)
         try shot("2-themes")
+        app.swipeUp(); sleep(1)
+        try shot("2b-icones")
+        let icone = app.buttons["أيقونة أسود وذهبي"]
+        if icone.exists {
+            icone.tap(); sleep(2)
+            try shot("2c-icone-changee")
+            let alerte = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.firstMatch
+            if alerte.exists { alerte.tap(); sleep(1) }
+            if app.alerts.buttons.firstMatch.exists { app.alerts.buttons.firstMatch.tap(); sleep(1) }
+        }
+        app.swipeDown(); sleep(1)
         app.buttons["ورق المصحف"].tap(); sleep(1)
         app.swipeDown(velocity: .fast); sleep(1)
         try shot("3-papier")
@@ -39,6 +50,17 @@ final class ScreensTests: XCTestCase {
         try shot("5-mahfoudi")
         app.buttons["تعديل"].tap(); sleep(1)
         try shot("6-taadil")
+        let choisir = app.buttons["اختيار حسب الحزب، أو تصنيف تلاوات"]
+        if choisir.waitForExistence(timeout: 3) {
+            choisir.tap(); sleep(2)
+            try shot("6e-dakheel-ahzab")
+            app.buttons["غير مصنفة"].firstMatch.tap()
+            app.segmentedControls.buttons.element(boundBy: 1).tap(); sleep(2)
+            try shot("6f-dakheel-a-classer")
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2. '")).firstMatch.tap(); sleep(1)
+            try shot("6g-dakheel-baqara")
+            close(app)
+        }
         app.buttons["bidayat"].firstMatch.tap(); sleep(1)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bidaya-'")).firstMatch.tap(); sleep(2)
         try shot("6c-instant")

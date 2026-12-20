@@ -339,6 +339,47 @@ final class PlaybackTests: XCTestCase {
         t.hizb = 59; t.verse = Quran.verse(81, 1); t.done = [1, 2, 3, 57, 58]
         UserDefaults.standard.set(try JSONEncoder().encode(t), forKey: "tour")
     }
+
+    /// Catalogue du Dakheel : lu en entier, passages cohérents.
+    func testDakheelCatalog() throws {
+        let set = try XCTUnwrap(Recordings.dakheel)
+        let sorted = set.items.filter { !$0.runs.isEmpty }
+        print("ESSAI dakheel : \(set.items.count) tilawat, \(sorted.count) classées, \(set.unsorted.count) à classer")
+        XCTAssertGreaterThan(sorted.count, 500)
+        for r in sorted { for run in r.runs { XCTAssertLessThanOrEqual(run.from, run.to); XCTAssertTrue((1...6236).contains(run.to)) } }
+        XCTAssertFalse(set.touching([60]).isEmpty)
+    }
+
+    /// Un vrai téléchargement d'une tilawa du Dakheel, puis son tirage dans la composition du hizb.
+    func testDakheelDownload() async throws {
+        let set = try XCTUnwrap(Recordings.dakheel)
+        let item = try XCTUnwrap(set.items.filter { !$0.runs.isEmpty && $0.sz > 0 }.min { $0.sz < $1.sz })
+        let library = Library()
+        let before = library.passages.count
+        library.downloadRecordings([item], of: set)
+        let end = Date().addingTimeInterval(120)
+        while library.packName != nil && Date() < end { try await Task.sleep(nanoseconds: 300_000_000) }
+        let added = library.passages.filter { $0.source == item.u }
+        print("ESSAI dakheel téléchargé \(item.u) \(item.t) : \(added.map { "\($0.name) \($0.start)–\($0.end)" }) message \(library.message ?? "aucun")")
+        XCTAssertEqual(library.passages.count, before + item.runs.count)
+        XCTAssertFalse(added.isEmpty)
+        for p in added { XCTAssertLessThan(p.start, p.end); XCTAssertEqual(p.group, set.name) }
+        for p in added { library.deletePassage(p) }
+    }
+
+    /// Images de l'écran verrouillé et du bouton, pour les regarder.
+    func testArtwork() throws {
+        try FileManager.default.createDirectory(atPath: "/tmp/captures", withIntermediateDirectories: true)
+        for (i, h) in [(0, 12), (1, 7), (3, 45), (5, 60)] {
+            let r = ImageRenderer(content: CoverArt(hizb: h, surah: Quran.shared.surahs[17], theme: Theme.at(i)))
+            r.scale = 2
+            try XCTUnwrap(r.uiImage?.pngData()).write(to: URL(fileURLWithPath: "/tmp/captures/verrou-\(i).png"))
+        }
+        for active in [false, true] {
+            let r = ImageRenderer(content: Medal(icon: active ? "pause.fill" : "play.fill", label: "", active: active) {}
+                .padding(20).background(Theme.at(0).bg).environment(\.theme, Theme.at(0)))
+            r.scale = 2
+            try XCTUnwrap(r.uiImage?.pngData()).write(to: URL(fileURLWithPath: "/tmp/captures/bouton-\(active).png"))
+        }
+    }
 }
-
-
