@@ -1,0 +1,25 @@
+name: Versets des tilawat choisies
+on: workflow_dispatch
+jobs:
+  ecouter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p work && cp outils/choix.json work/liste.json
+      - run: curl -sfL --retry 4 -A "Mozilla/5.0" -o work/coran.json https://api.alquran.cloud/v1/quran/quran-simple-clean
+      - run: |
+          sudo apt-get install -y -q ffmpeg >/dev/null
+          pip install -q faster-whisper "ctranslate2>=4" "transformers[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
+          ct2-transformers-converter --model tarteel-ai/whisper-base-ar-quran --output_dir modele --quantization int8
+          curl -sfL --retry 4 -o modele/tokenizer.json https://huggingface.co/openai/whisper-base/resolve/main/tokenizer.json
+      - run: python3 -u outils/dakheel.py ecouter 0 1
+      - run: python3 -u outils/dakheel.py aligner || true
+      - name: Résultats
+        run: |
+          git config user.name "hizb" && git config user.email "hizb@users.noreply.github.com"
+          mkdir -p /tmp/d && cp -r work /tmp/d/ && (cp Resources/dakheel.json /tmp/d/ || true)
+          git checkout -q --orphan choix_tmp && git rm -rfq . && rm -rf ./*
+          cp -r /tmp/d/* . && git add -A && git commit -qm "Choix ${{ github.run_id }}" && git push -f origin HEAD:choix
