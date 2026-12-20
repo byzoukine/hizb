@@ -20,6 +20,7 @@ jobs:
           pip install -q "ctranslate2>=4" "transformers[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
           ct2-transformers-converter --model "${{ inputs.modele }}" --output_dir modele --quantization int8 --copy_files tokenizer.json preprocessor_config.json || \
           ct2-transformers-converter --model "${{ inputs.modele }}" --output_dir modele --quantization int8
+          [ -f modele/tokenizer.json ] || curl -sfL --retry 4 -o modele/tokenizer.json https://huggingface.co/openai/whisper-base/resolve/main/tokenizer.json
           ls -la modele
       - id: p
         run: python3 -c "print('parts=' + str(list(range(int('${{ inputs.parts }}')))))" >> $GITHUB_OUTPUT

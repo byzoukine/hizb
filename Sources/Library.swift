@@ -25,6 +25,8 @@ struct Passage: Codable, Identifiable, Equatable {
     var cuts: [Int: Double]?
     /// Dossier où ranger le morceau dans تعديل. Rien : hors dossier.
     var group: String?
+    /// Enregistrement d'une collection d'où vient le morceau (plusieurs morceaux peuvent partager un fichier).
+    var source: String?
 
     /// Hizbs dont le début tombe à l'intérieur de l'enregistrement.
     var crossed: [Int] {
@@ -74,6 +76,8 @@ final class Library: ObservableObject {
     @Published var message: String?
     /// Téléchargement d'une collection : sourates terminées sur le total, et part du fichier en cours.
     @Published private(set) var pack: (done: Int, total: Int, current: Double)?
+    /// Collection en cours de téléchargement.
+    @Published private(set) var packName: String?
     private var packJob: Task<Void, Never>?
 
     private var job: Task<Void, Never>?
@@ -199,6 +203,7 @@ final class Library: ObservableObject {
             return
         }
         self.pack = (pack.surahs.count - missing.count, pack.surahs.count, 0)
+        packName = pack.name
         packJob = Task { [weak self] in
             for item in missing {
                 guard let self, !Task.isCancelled else { break }
@@ -214,6 +219,7 @@ final class Library: ObservableObject {
                 }
             }
             self?.pack = nil
+            self?.packName = nil
             self?.packJob = nil
         }
     }
@@ -250,9 +256,70 @@ final class Library: ObservableObject {
         persist()
     }
 
+    /// Le fichier n'est effacé que si plus aucun morceau ne s'en sert.
     func deletePassage(_ p: Passage) {
-        try? FileManager.default.removeItem(at: url(of: p))
         passages.removeAll { $0.id == p.id }
+        if !passages.contains(where: { $0.file == p.file }) { try? FileManager.default.removeItem(at: url(of: p)) }
+        persist()
+    }
+
+    // MARK: Tilawat en prière (جامع الدخيل)
+
+    /// Enregistrements de la collection déjà dans l'app.
+    func recordings(in group: String) -> Set<String> {
+        Set(passages.filter { $0.group == group }.compactMap(\.source))
+    }
+
+    /// Télécharge les enregistrements choisis, l'un après l'autre. Chaque passage reconnu devient un morceau.
+    func downloadRecordings(_ items: [Recording], of set: Recordings) {
+        guard packJob == nil else { return }
+        let have = recordings(in: set.name)
+        let missing = items.filter { !have.contains($0.u) }
+        guard !missing.isEmpty else { return }
+        let free = (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+        let need = missing.reduce(Int64(0)) { $0 + Int64($1.sz) }
+        if free < need + 500_000_000 {
+            message = "المساحة غير كافية: يلزم نحو \(need / 1_000_000 + 1) ميغابايت، والمتاح \(free / 1_000_000) فقط."
+            return
+        }
+        pack = (0, missing.count, 0)
+        packName = set.name
+        packJob = Task { [weak self] in
+            for item in missing {
+                guard let self, !Task.isCancelled else { break }
+                do {
+                    let tmp = try await self.fetchWhole(URL(string: set.base + item.u + ".mp3")!)
+                    try await self.addRecording(tmp, item: item, group: set.name)
+                    if let p = self.pack { self.pack = (p.done + 1, p.total, 0) }
+                } catch {
+                    if !Task.isCancelled { self.message = "توقف التنزيل. اضغط «متابعة» لإكماله." }
+                    break
+                }
+            }
+            self?.pack = nil
+            self?.packName = nil
+            self?.packJob = nil
+        }
+    }
+
+    private func addRecording(_ tmp: URL, item: Recording, group: String) async throws {
+        let fm = FileManager.default
+        let sound = try await SoundProfile.measure(tmp)
+        let file = item.u + "." + tmp.pathExtension.lowercased()
+        try fm.createDirectory(at: folder("passages"), withIntermediateDirectories: true)
+        let dest = folder("passages").appendingPathComponent(file)
+        try? fm.removeItem(at: dest)
+        try fm.moveItem(at: tmp, to: dest)
+        for r in item.runs {
+            let s = Quran.place(r.from), e = Quran.place(r.to)
+            let name = Quran.shared.surahs[s.surah - 1].ar + " \(s.ayah)–" + (e.surah == s.surah ? "" : Quran.shared.surahs[e.surah - 1].ar + " ") + "\(e.ayah)، \(item.y)هـ"
+            var p = Passage(id: UUID().uuidString, name: name, file: file, from: r.from, to: r.to,
+                            start: max(r.start, 0), end: min(r.end, sound.end + 1), level: sound.level)
+            p.group = group
+            p.source = item.u
+            p.cuts = r.cuts.isEmpty ? nil : r.cuts
+            passages.append(p)
+        }
         persist()
     }
 
@@ -452,6 +519,72 @@ struct Pack: Decodable {
         let url = Bundle.main.url(forResource: "haram", withExtension: "json")!
         return try! JSONDecoder().decode(Pack.self, from: Data(contentsOf: url))
     }()
+}
+
+/// Un enregistrement en prière : un fichier, un ou plusieurs passages reconnus.
+struct Recording: Decodable, Identifiable {
+    struct Run { let from: Int; let to: Int; let start: Double; let end: Double; let cuts: [Int: Double] }
+    let u: String
+    let t: String
+    let y: Int
+    let sz: Int
+    let runs: [Run]
+    /// Hizbs couverts par au moins un passage.
+    let hizbs: Set<Int>
+    var id: String { u }
+
+    private enum Keys: String, CodingKey { case u, t, y, sz, r }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        u = try c.decode(String.self, forKey: .u)
+        t = try c.decode(String.self, forKey: .t)
+        y = try c.decode(Int.self, forKey: .y)
+        sz = try c.decode(Int.self, forKey: .sz)
+        var list = try c.nestedUnkeyedContainer(forKey: .r), out: [Run] = []
+        while !list.isAtEnd {
+            var r = try list.nestedUnkeyedContainer()
+            let a = try r.decode(Int.self), b = try r.decode(Int.self), s = try r.decode(Double.self), e = try r.decode(Double.self)
+            let cuts = r.isAtEnd ? [:] : try r.decode([String: Double].self)
+            out.append(Run(from: a, to: b, start: s, end: e,
+                           cuts: Dictionary(uniqueKeysWithValues: cuts.compactMap { k, v in Int(k).map { ($0, v) } })))
+        }
+        runs = out
+        hizbs = Set(out.flatMap { Array(Quran.hizb(of: $0.from)...Quran.hizb(of: $0.to)) })
+    }
+}
+
+/// Collection d'enregistrements en prière, triés par passage dans تعديل.
+struct Recordings: Decodable {
+    let name: String
+    let detail: String
+    let base: String
+    let items: [Recording]
+    /// Enregistrements de chaque hizb.
+    let byHizb: [Int: [Recording]]
+
+    private enum Keys: String, CodingKey { case name, detail, base, items }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        name = try c.decode(String.self, forKey: .name)
+        detail = try c.decode(String.self, forKey: .detail)
+        base = try c.decode(String.self, forKey: .base)
+        items = try c.decode([Recording].self, forKey: .items)
+        var by: [Int: [Recording]] = [:]
+        for r in items { for h in r.hizbs { by[h, default: []].append(r) } }
+        byHizb = by
+    }
+
+    static let dakheel: Recordings? = {
+        guard let url = Bundle.main.url(forResource: "dakheel", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Recordings.self, from: data)
+    }()
+
+    func touching(_ hizbs: Set<Int>) -> [Recording] {
+        if hizbs.count == 1, let h = hizbs.first { return byHizb[h] ?? [] }
+        var seen = Set<String>()
+        return hizbs.sorted().flatMap { byHizb[$0] ?? [] }.filter { seen.insert($0.u).inserted }
+    }
 }
 
 /// Garde la tâche de téléchargement pour lire sa progression.

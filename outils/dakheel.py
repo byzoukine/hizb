@@ -37,9 +37,9 @@ def lister(maxi=None):
             m = re.search(motif, t)
             if m:
                 cats[href if href.startswith("http") else SITE + href] = int(m.group(1))
-        for url, year in sorted(cats.items(), key=lambda x: x[1]):
-            if year > DERNIERE:
-                continue
+        vus = set(cats)
+
+        def parcourir(url, year, contexte):
             page = get(url).decode()
             seen = set()
             for i, txt in re.findall(r'href="[^"]*/%s/(\d+)"[^>]*>(.*?)</a>' % section, page, re.S):
@@ -47,10 +47,23 @@ def lister(maxi=None):
                 if not t or i in seen:
                     continue
                 seen.add(i)
-                if AILLEURS.search(t):
+                if AILLEURS.search(t + " " + contexte):
                     continue
                 out.append({"id": f"{section}-{i}", "t": t, "y": year})
-            print(section, year, len(seen), flush=True)
+            n = len(seen)
+            # Sous-dossiers (nuits, parties) : même année.
+            for href, txt in re.findall(r'href="([^"]*/%s/c/\d+)"[^>]*>(.*?)</a>' % section, page, re.S):
+                u = href if href.startswith("http") else SITE + href
+                if u in vus:
+                    continue
+                vus.add(u)
+                n += parcourir(u, year, contexte + " " + " ".join(html.unescape(re.sub(r"<[^>]+>", " ", txt)).split()))
+            return n
+
+        for url, year in sorted(cats.items(), key=lambda x: x[1]):
+            if year > DERNIERE:
+                continue
+            print(section, year, parcourir(url, year, ""), flush=True)
     if maxi:
         out = out[: int(maxi)]
     json.dump(out, open(f"{WORK}/liste.json", "w"), ensure_ascii=False)
