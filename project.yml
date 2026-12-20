@@ -9,13 +9,18 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - Shared
       - path: Resources
+    dependencies:
+      - target: HizbWidget
+    entitlements:
+      path: Hizb.entitlements
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "6"
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
         UIBackgroundModes: [audio]
@@ -31,6 +36,33 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-1 AppIcon-2 AppIcon-3 AppIcon-4 AppIcon-5 AppIcon-6"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
+  HizbWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - Sources/Theme.swift
+      - path: Resources/Fonts
+        buildPhase: resources
+    entitlements:
+      path: Widget/Widget.entitlements
+    info:
+      path: Generated/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: الحزب
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "6"
+        CFBundleDevelopmentRegion: ar
+        UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.byzoukine.hizb.widget
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
   HizbTests:
     type: bundle.unit-test
     platform: iOS

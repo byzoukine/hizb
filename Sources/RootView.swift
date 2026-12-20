@@ -78,6 +78,7 @@ struct RootView: View {
         .alert("الحزب", isPresented: hasMessage) { Button("حسنًا") {} } message: { Text(library.message ?? "") }
         .arabic(theme)
         .animation(.easeInOut(duration: 0.4), value: themeIndex)
+        .onChange(of: themeIndex) { _, _ in player.publishWidget() }
     }
 
     private func order(_ t: Tab) -> Int { Tab.allCases.firstIndex(of: t) ?? 0 }

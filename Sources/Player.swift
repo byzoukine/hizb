@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import SwiftUI
+import WidgetKit
 
 /// Un morceau de la lecture : la récitation choisie, ou un passage ajouté.
 struct Piece: Codable, Equatable {
@@ -80,6 +81,27 @@ final class Player: NSObject, ObservableObject {
         audio.automaticallyWaitsToMinimizeStalling = false
         setUpRemote()
         observeAudio()
+        IntentBridge.toggle = { [weak self] in
+            guard let self else { return }
+            if isPlaying { pause() } else if hizb != nil && inTour { play() } else { resumeTour() }
+        }
+        publishWidget()
+    }
+
+    // MARK: Widget
+
+    private var shownOnWidget: WidgetState?
+    /// Envoie au widget le hizb, la sourate, la progression et l'état de lecture, s'ils ont changé.
+    func publishWidget() {
+        let v = hizb != nil && inTour ? verse(at: time) : tour.verse
+        let state = WidgetState(hizb: hizb != nil && inTour ? hizb! : tour.hizb,
+                                surah: Quran.shared.surahs[Quran.place(v).surah - 1].ar,
+                                done: tour.doneCount, total: tour.scope.count, playing: isPlaying,
+                                theme: UserDefaults.standard.integer(forKey: "theme"))
+        guard state != shownOnWidget else { return }
+        shownOnWidget = state
+        state.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetState.kind)
     }
 
     private var samePlan: Bool {
@@ -319,6 +341,7 @@ final class Player: NSObject, ObservableObject {
         isPlaying = true
         startTicker()
         updateNowPlaying()
+        publishWidget()
     }
 
     func pause() {
@@ -328,6 +351,7 @@ final class Player: NSObject, ObservableObject {
         persistStats()
         savePosition(force: true)
         updateNowPlaying()
+        publishWidget()
     }
 
     func toggle() { if isPlaying { pause() } else { play() } }
@@ -509,6 +533,7 @@ final class Player: NSObject, ObservableObject {
     private func persistTour() {
         lastSave = Date()
         UserDefaults.standard.set(try? JSONEncoder().encode(tour), forKey: "tour")
+        publishWidget()
     }
 
     // MARK: Écran verrouillé, écouteurs, appels
