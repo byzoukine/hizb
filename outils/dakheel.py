@@ -93,7 +93,11 @@ def ecouter(part, parts):
             continue
         open(mp3, "wb").write(data)
         try:
-            segs, info = model.transcribe(mp3, language="ar", word_timestamps=True, beam_size=1,
+            import numpy as np
+            pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", mp3, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                                 capture_output=True, check=True).stdout
+            audio = np.frombuffer(pcm, dtype=np.float32)
+            segs, info = model.transcribe(audio, language="ar", word_timestamps=True, beam_size=1,
                                           vad_filter=True, condition_on_previous_text=False)
             words = [[round(w.start, 2), round(w.end, 2), w.word.strip()] for s in segs for w in (s.words or [])]
             json.dump({"size": len(data), "dur": round(info.duration, 2), "w": words}, open(dest, "w"), ensure_ascii=False)
