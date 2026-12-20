@@ -20,7 +20,8 @@ final class ScreensTests: XCTestCase {
         try shot("2-themes")
         app.swipeUp(); sleep(1)
         try shot("2b-icones")
-        app.swipeDown(); sleep(1)
+        app.terminate(); app.launch(); sleep(3)
+        app.buttons["المظهر"].tap(); sleep(1)
         app.buttons["ورق المصحف"].tap(); sleep(1)
         app.swipeDown(velocity: .fast); sleep(1)
         try shot("3-papier")
@@ -42,16 +43,6 @@ final class ScreensTests: XCTestCase {
         try shot("5-mahfoudi")
         app.buttons["تعديل"].tap(); sleep(1)
         try shot("6-taadil")
-        let choisir = app.buttons["اختيار حسب الحزب، أو تصنيف تلاوات"]
-        if choisir.waitForExistence(timeout: 3) {
-            choisir.tap(); sleep(2)
-            try shot("6e-dakheel-ahzab")
-            app.segmentedControls.buttons.element(boundBy: 1).tap(); sleep(2)
-            try shot("6f-dakheel-a-classer")
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2. '")).firstMatch.tap(); sleep(1)
-            try shot("6g-dakheel-baqara")
-            close(app)
-        }
         app.buttons["bidayat"].firstMatch.tap(); sleep(1)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bidaya-'")).firstMatch.tap(); sleep(2)
         try shot("6c-instant")
@@ -104,5 +95,29 @@ final class ScreensTests: XCTestCase {
         app.activate(); sleep(2)
         try shot("10-retour")
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// La carte « جامع الدخيل » et sa liste, par hizb et à classer.
+    func testDakheel() throws {
+        let app = XCUIApplication()
+        app.launch()
+        sleep(3)
+        app.buttons["تعديل"].tap(); sleep(2)
+        try shot("6-taadil-dakheel")
+        let choisir = app.buttons["اختيار حسب الحزب، أو تصنيف تلاوات"]
+        XCTAssertTrue(choisir.waitForExistence(timeout: 5))
+        choisir.tap(); sleep(2)
+        try shot("6e-dakheel-ahzab")
+        app.segmentedControls.buttons.element(boundBy: 1).tap(); sleep(2)
+        try shot("6f-dakheel-a-classer")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2. '")).firstMatch.tap(); sleep(1)
+        try shot("6g-dakheel-baqara")
+        let tel = app.buttons["تنزيل وتحديد الآيات"].firstMatch
+        if tel.exists {
+            tel.tap()
+            _ = app.staticTexts["تحديد الآيات"].waitForExistence(timeout: 60)
+            sleep(2)
+            try shot("6h-dakheel-classer")
+        }
     }
 }
