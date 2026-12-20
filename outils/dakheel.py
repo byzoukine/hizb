@@ -154,7 +154,7 @@ def proche(a, b):
 def aligner():
     mots, verset, debut = coran()
     hizbs = json.load(open("Resources/quran.json"))["hizbs"]
-    ayahs = [s["numberOfAyahs"] for s in json.load(open(f"{WORK}/coran.json"))["data"]["surahs"]]
+    ayahs = [len(s["ayahs"]) for s in json.load(open(f"{WORK}/coran.json"))["data"]["surahs"]]
     def continu(s, a): return sum(ayahs[: s - 1]) + a
     debut_hizb = {h["id"]: continu(h["parts"][0]["s"], h["parts"][0]["a"]) for h in hizbs} if "parts" in hizbs[0] else {}
     tri = defaultdict(list)

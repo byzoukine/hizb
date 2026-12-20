@@ -50,12 +50,21 @@ jobs:
     needs: ecouter
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: liste, path: work/ }
       - uses: actions/download-artifact@v4
         with: { pattern: "asr-*", path: work/asr/, merge-multiple: true }
-      - run: python3 -u outils/dakheel.py aligner
+      - run: python3 -u outils/dakheel.py aligner || true
+      - name: Résultats sur la branche donnees
+        run: |
+          git config user.name "hizb" && git config user.email "hizb@users.noreply.github.com"
+          mkdir -p /tmp/d && cp -r work /tmp/d/ && cp Resources/dakheel.json /tmp/d/ 2>/dev/null || true
+          git fetch origin donnees && git checkout donnees || git checkout --orphan donnees
+          git rm -rq --cached . 2>/dev/null || true; rm -rf ./*
+          cp -r /tmp/d/* . && git add -A && git commit -qm "Données ${{ github.run_id }}" && git push -f origin HEAD:donnees
       - uses: actions/upload-artifact@v4
         with: { name: dakheel, path: Resources/dakheel.json }
