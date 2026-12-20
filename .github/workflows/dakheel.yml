@@ -62,9 +62,6 @@ jobs:
       - name: Résultats sur la branche donnees
         run: |
           git config user.name "hizb" && git config user.email "hizb@users.noreply.github.com"
-          mkdir -p /tmp/d && cp -r work /tmp/d/ && cp Resources/dakheel.json /tmp/d/ 2>/dev/null || true
-          git fetch origin donnees && git checkout donnees || git checkout --orphan donnees
-          git rm -rq --cached . 2>/dev/null || true; rm -rf ./*
+          mkdir -p /tmp/d && cp -r work /tmp/d/ && (cp Resources/dakheel.json /tmp/d/ || true)
+          git checkout -q --orphan donnees_tmp && git rm -rfq . && rm -rf ./*
           cp -r /tmp/d/* . && git add -A && git commit -qm "Données ${{ github.run_id }}" && git push -f origin HEAD:donnees
-      - uses: actions/upload-artifact@v4
-        with: { name: dakheel, path: Resources/dakheel.json }
