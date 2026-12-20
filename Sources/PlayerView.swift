@@ -37,6 +37,7 @@ struct PlayerView: View {
                 .offset(y: w * 0.07)
             }
             Text("الحزب \(n)").font(.ruqaa(27))
+                .contentTransition(.numericText(value: Double(n))).animation(.smooth(duration: 0.4), value: n)
             Group {
                 if let d = library.downloading, d != n {
                     Text("جارٍ تنزيل الحزب \(d): \(Int(library.progress * 100))%")

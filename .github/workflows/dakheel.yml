@@ -1,0 +1,60 @@
+name: Tilawat du Dakheel
+on:
+  workflow_dispatch:
+    inputs:
+      max: { description: "Nombre d'enregistrements (vide : tous)", default: "" }
+      parts: { description: "Machines en parallèle", default: "4" }
+      modele: { description: "Modèle Whisper", default: "tarteel-ai/whisper-base-ar-quran" }
+jobs:
+  lister:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      parts: ${{ steps.p.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u outils/dakheel.py lister ${{ inputs.max }}
+      - run: curl -sfL --retry 4 -A "Mozilla/5.0" -o work/coran.json https://api.alquran.cloud/v1/quran/quran-simple-clean
+      - name: Modèle
+        run: |
+          pip install -q "ctranslate2>=4" "transformers[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
+          ct2-transformers-converter --model "${{ inputs.modele }}" --output_dir modele --quantization int8 --copy_files tokenizer.json preprocessor_config.json || \
+          ct2-transformers-converter --model "${{ inputs.modele }}" --output_dir modele --quantization int8
+          ls -la modele
+      - id: p
+        run: python3 -c "print('parts=' + str(list(range(int('${{ inputs.parts }}')))))" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: { name: liste, path: work/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: modele, path: modele/ }
+  ecouter:
+    needs: lister
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.lister.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: liste, path: work/ }
+      - uses: actions/download-artifact@v4
+        with: { name: modele, path: modele/ }
+      - run: pip install -q faster-whisper
+      - run: timeout 20000 python3 -u outils/dakheel.py ecouter ${{ matrix.part }} ${{ inputs.parts }} || true
+      - uses: actions/upload-artifact@v4
+        with: { name: "asr-${{ matrix.part }}", path: work/asr/ }
+  aligner:
+    needs: ecouter
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: liste, path: work/ }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "asr-*", path: work/asr/, merge-multiple: true }
+      - run: python3 -u outils/dakheel.py aligner
+      - uses: actions/upload-artifact@v4
+        with: { name: dakheel, path: Resources/dakheel.json }

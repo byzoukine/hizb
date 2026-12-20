@@ -69,11 +69,12 @@ struct RootView: View {
             .frame(maxWidth: .infinity)
             .background(LinearGradient(colors: [theme.bg.opacity(0), theme.bg], startPoint: .top, endPoint: .center).ignoresSafeArea())
         }
-        .sheet(isPresented: $showPlayer) { PlayerView().arabic(theme).presentationDragIndicator(.visible) }
+        .sheet(isPresented: $showPlayer) { PlayerView().arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(32) }
         .onChange(of: player.hizb) { old, new in
             if old == nil && new != nil { showPlayer = true }
             if new == nil { showPlayer = false }
         }
+        .sensoryFeedback(.selection, trigger: tab)
         .alert("الحزب", isPresented: hasMessage) { Button("حسنًا") {} } message: { Text(library.message ?? "") }
         .arabic(theme)
         .animation(.easeInOut(duration: 0.4), value: themeIndex)
@@ -169,14 +170,20 @@ struct HizbRow: View {
             }
             .overlay(alignment: .bottom) { if !current { theme.line.frame(height: 1) } }
             .contentShape(Rectangle())
+            .animation(.smooth(duration: 0.4), value: current)
+            .animation(.smooth(duration: 0.4), value: done)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPress())
+        .scrollTransition(.animated(.smooth(duration: 0.3))) { view, phase in
+            view.opacity(phase.isIdentity ? 1 : 0.55).scaleEffect(phase.isIdentity ? 1 : 0.97)
+        }
         .opacity(note == nil && !current && !player.tour.scope.contains(hizb) ? 0.5 : 1)
     }
 
     @ViewBuilder private func status(current: Bool, done: Bool) -> some View {
         if library.downloading == hizb {
             Text("\(Int(library.progress * 100))%").font(.ui(13, bold: true)).foregroundStyle(theme.gold)
+                .contentTransition(.numericText()).animation(.smooth(duration: 0.25), value: Int(library.progress * 100))
         } else if library.files[hizb] == nil {
             Image(systemName: library.selected.remote == nil ? "minus" : "arrow.down.circle")
                 .foregroundStyle(theme.mut).accessibilityLabel("غير منزّل")

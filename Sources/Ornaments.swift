@@ -137,7 +137,8 @@ struct BeadRow: View, Animatable {
     }
 }
 
-/// Bouton rond dans une étoile, entouré d'un anneau de points qui tourne pendant l'écoute.
+/// Bouton rond dans une étoile, entouré d'un anneau de points. Rien ne tourne :
+/// pendant l'écoute, une lueur parcourt les points et l'étoile respire doucement.
 struct Medal: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -146,49 +147,75 @@ struct Medal: View {
     let label: String
     var active = false
     let action: () -> Void
-    /// Angle déjà parcouru : l'anneau s'arrête et repart d'où il était, sans saut.
-    @State private var turned = 0.0
     @State private var since = Date()
+    @State private var taps = 0
 
     var body: some View {
         ZStack {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !active || still)) { timeline in
-                let t = max(0, timeline.date.timeIntervalSince(since))
+                let t = active && !still ? max(0, timeline.date.timeIntervalSince(since)) : 0
+                let breath = active && !still ? (1 - cos(t * 2 * .pi / 4)) / 2 : 0
                 ZStack {
-                    Circle().inset(by: size * 0.05)
-                        .stroke(theme.gold, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, dash: [0.01, .pi * size * 0.9 / 60]))
-                        .rotationEffect(.degrees(turned + (active && !still ? t / 16 * 360 : 0)))
-                    Star().inset(size * 0.115, fill: theme.bg.opacity(0.78), stroke: theme.red)
-                        .rotationEffect(.degrees(active && !still ? 22.5 : 0))
-                        .animation(.smooth(duration: 0.6), value: active)
-                    if active && !still {
-                        ForEach(0..<2, id: \.self) { i in
-                            let f = (t / 1.8 + Double(i) / 2).truncatingRemainder(dividingBy: 1)
-                            Circle().stroke(theme.b2, lineWidth: 1.2)
-                                .frame(width: size / 2, height: size / 2)
-                                .scaleEffect(1 + 0.7 * f).opacity(0.45 * (1 - f))
-                        }
-                    }
+                    Ring(head: t / 5, lit: active && !still ? 1 : 0, color: theme.gold)
+                        .padding(size * 0.05)
+                    // Lueur douce derrière l'étoile.
+                    Circle().fill(RadialGradient(colors: [theme.gold.opacity(0.28 + 0.18 * breath), .clear],
+                                                 center: .center, startRadius: 0, endRadius: size * 0.42))
+                        .opacity(active ? 1 : 0)
+                    Star().inset(size * 0.115, fill: theme.bg.opacity(0.78), stroke: active ? theme.gold : theme.red)
+                        .scaleEffect(1 + 0.022 * breath)
+                    Star().stroke(theme.gold.opacity(active ? 0.45 : 0), lineWidth: 1)
+                        .padding(size * 0.165)
+                        .scaleEffect(1 + 0.022 * breath)
                 }
+                .animation(.smooth(duration: 0.5), value: active)
             }
             .accessibilityHidden(true)
-            Button(action: action) {
+            Button {
+                taps += 1
+                action()
+            } label: {
                 Image(systemName: icon).contentTransition(.symbolEffect(.replace)).font(.system(size: size * 0.2))
                     .foregroundStyle(theme.onb)
                     .frame(width: size / 2, height: size / 2)
                     .background(theme.button, in: Circle())
+                    .shadow(color: .black.opacity(active ? 0.25 : 0.12), radius: active ? 10 : 4, y: 3)
                     .contentShape(Circle())
             }
             .buttonStyle(Press())
+            .sensoryFeedback(.impact(weight: .medium), trigger: taps)
             .accessibilityLabel(label)
         }
-        .onAppear { since = Date() }
-        .onChange(of: active) { was, now in
-            if was && !still { turned = (turned + Date().timeIntervalSince(since) / 16 * 360).truncatingRemainder(dividingBy: 360) }
-            if now { since = Date() }
-        }
+        .onChange(of: active) { _, now in if now { since = Date() } }
         .frame(width: size, height: size)
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Soixante points en cercle. `lit` fait passer sur eux une lueur qui avance avec `head` (en tours).
+struct Ring: View, Animatable {
+    var head: Double
+    var lit: Double
+    let color: Color
+    var animatableData: Double {
+        get { lit }
+        set { lit = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2), r = min(size.width, size.height) / 2
+            for i in 0..<60 {
+                let a = Double(i) / 60
+                // Distance derrière la tête de la lueur, entre 0 et 1 tour.
+                let behind = (head - a) - (head - a).rounded(.down)
+                let glow = lit * max(0, 1 - behind / 0.28)
+                let d = 1.3 + 1.4 * glow
+                let p = CGPoint(x: c.x + r * sin(a * 2 * .pi), y: c.y - r * cos(a * 2 * .pi))
+                context.fill(Path(ellipseIn: CGRect(x: p.x - d, y: p.y - d, width: 2 * d, height: 2 * d)),
+                             with: .color(color.opacity(0.55 + 0.45 * glow)))
+            }
+        }
     }
 }
 
@@ -215,19 +242,43 @@ struct Backdrop: View {
     }
 }
 
-/// Image affichée sur l'écran verrouillé.
+/// Image affichée sur l'écran verrouillé : le numéro du hizb dans l'étoile, sous l'arche, avec la sourate.
 struct CoverArt: View {
     let hizb: Int
+    let surah: Surah
     let theme: Theme
     var body: some View {
         ZStack {
-            theme.surf
-            Arch(inset: 0).fill(theme.on).frame(width: 258, height: 300).offset(y: 24)
-            Arch(inset: 0, closed: false).stroke(theme.gold, lineWidth: 6).frame(width: 258, height: 300).offset(y: 24)
-            Text("\(hizb)").font(.ui(110, bold: true)).foregroundStyle(theme.ink).offset(y: 40)
+            RadialGradient(colors: [theme.hi, theme.bg], center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: 330)
+            // Arche en filigrane.
+            Arch(inset: 0).fill(theme.bg.opacity(theme.light ? 0.5 : 0.55)).frame(width: 300, height: 349).offset(y: 34)
+            Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.9), lineWidth: 3).frame(width: 300, height: 349).offset(y: 34)
+            Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.35), lineWidth: 1.5).frame(width: 322, height: 375).offset(y: 34)
+            Ring(head: 0, lit: 0, color: theme.gold).frame(width: 214, height: 214).offset(y: 6)
+            ZStack {
+                Star().fill(theme.surf)
+                Star().stroke(theme.gold, style: StrokeStyle(lineWidth: 4, lineJoin: .round))
+                Star().stroke(theme.gold.opacity(0.4), lineWidth: 1.5).padding(13)
+                Text("\(hizb)").font(.ui(hizb > 9 ? 82 : 96, bold: true)).foregroundStyle(theme.ink)
+                    .minimumScaleFactor(0.5).padding(30)
+            }
+            .frame(width: 186, height: 186).offset(y: 6)
+            Text("الحزب").font(.ruqaa(40)).foregroundStyle(theme.gold).offset(y: -128)
+            Text(surah.cal).font(.surah(64)).foregroundStyle(theme.gold).offset(y: 140)
         }
-        .frame(width: 320, height: 320)
+        .frame(width: 400, height: 400)
         .clipped()
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Une ligne de liste s'enfonce à peine et s'assombrit sous le doigt.
+struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.smooth(duration: 0.2), value: configuration.isPressed)
     }
 }
 

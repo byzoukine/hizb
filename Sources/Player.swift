@@ -573,7 +573,7 @@ final class Player: NSObject, ObservableObject {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
-        let renderer = ImageRenderer(content: CoverArt(hizb: hizb, theme: Theme.saved))
+        let renderer = ImageRenderer(content: CoverArt(hizb: hizb, surah: surah, theme: Theme.saved))
         renderer.scale = 2
         if let image = renderer.uiImage {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
