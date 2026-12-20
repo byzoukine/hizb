@@ -54,7 +54,6 @@ final class ScreensTests: XCTestCase {
         if choisir.waitForExistence(timeout: 3) {
             choisir.tap(); sleep(2)
             try shot("6e-dakheel-ahzab")
-            app.buttons["غير مصنفة"].firstMatch.tap()
             app.segmentedControls.buttons.element(boundBy: 1).tap(); sleep(2)
             try shot("6f-dakheel-a-classer")
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2. '")).firstMatch.tap(); sleep(1)
