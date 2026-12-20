@@ -254,16 +254,19 @@ struct CoverArt: View {
             Arch(inset: 0).fill(theme.bg.opacity(theme.light ? 0.5 : 0.55)).frame(width: 300, height: 349).offset(y: 34)
             Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.9), lineWidth: 3).frame(width: 300, height: 349).offset(y: 34)
             Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.35), lineWidth: 1.5).frame(width: 322, height: 375).offset(y: 34)
-            Ring(head: 0, lit: 0, color: theme.gold).frame(width: 214, height: 214).offset(y: 6)
+            Ring(head: 0, lit: 0, color: theme.gold).frame(width: 232, height: 232).offset(y: 10)
             ZStack {
                 Star().fill(theme.surf)
                 Star().stroke(theme.gold, style: StrokeStyle(lineWidth: 4, lineJoin: .round))
                 Star().stroke(theme.gold.opacity(0.4), lineWidth: 1.5).padding(13)
-                Text("\(hizb)").font(.ui(hizb > 9 ? 82 : 96, bold: true)).foregroundStyle(theme.ink)
-                    .minimumScaleFactor(0.5).padding(30)
+                VStack(spacing: -6) {
+                    Text("الحزب").font(.ruqaa(26)).foregroundStyle(theme.gold)
+                    Text("\(hizb)").font(.ui(hizb > 9 ? 76 : 88, bold: true)).foregroundStyle(theme.ink)
+                        .minimumScaleFactor(0.5)
+                }
+                .padding(.horizontal, 34).offset(y: -4)
             }
-            .frame(width: 186, height: 186).offset(y: 6)
-            Text("الحزب").font(.ruqaa(40)).foregroundStyle(theme.gold).offset(y: -128)
+            .frame(width: 204, height: 204).offset(y: 10)
             Text(surah.cal).font(.surah(64)).foregroundStyle(theme.gold).offset(y: 140)
         }
         .frame(width: 400, height: 400)

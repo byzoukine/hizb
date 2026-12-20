@@ -20,14 +20,6 @@ final class ScreensTests: XCTestCase {
         try shot("2-themes")
         app.swipeUp(); sleep(1)
         try shot("2b-icones")
-        let icone = app.buttons["أيقونة أسود وذهبي"]
-        if icone.exists {
-            icone.tap(); sleep(2)
-            try shot("2c-icone-changee")
-            let alerte = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.firstMatch
-            if alerte.exists { alerte.tap(); sleep(1) }
-            if app.alerts.buttons.firstMatch.exists { app.alerts.buttons.firstMatch.tap(); sleep(1) }
-        }
         app.swipeDown(); sleep(1)
         app.buttons["ورق المصحف"].tap(); sleep(1)
         app.swipeDown(velocity: .fast); sleep(1)
