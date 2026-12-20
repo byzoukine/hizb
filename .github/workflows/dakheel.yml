@@ -5,6 +5,7 @@ on:
       max: { description: "Nombre d'enregistrements (vide : tous)", default: "" }
       parts: { description: "Machines en parallèle", default: "4" }
       modele: { description: "Modèle Whisper", default: "tarteel-ai/whisper-base-ar-quran" }
+      vad: { description: "Filtre de voix (1/0)", default: "0" }
 jobs:
   lister:
     runs-on: ubuntu-latest
@@ -16,6 +17,7 @@ jobs:
       - run: python3 -u outils/dakheel.py lister ${{ inputs.max }}
       - run: curl -sfL --retry 4 -A "Mozilla/5.0" -o work/coran.json https://api.alquran.cloud/v1/quran/quran-simple-clean
       - name: Modèle
+        if: contains(inputs.modele, '/')
         run: |
           pip install -q "ctranslate2>=4" "transformers[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
           ct2-transformers-converter --model "${{ inputs.modele }}" --output_dir modele --quantization int8 --copy_files tokenizer.json preprocessor_config.json || \
@@ -26,8 +28,9 @@ jobs:
         run: python3 -c "print('parts=' + str(list(range(int('${{ inputs.parts }}')))))" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with: { name: liste, path: work/ }
+      - run: mkdir -p modele && touch modele/.vide
       - uses: actions/upload-artifact@v4
-        with: { name: modele, path: modele/ }
+        with: { name: modele, path: modele/, include-hidden-files: true }
   ecouter:
     needs: lister
     runs-on: ubuntu-latest
@@ -43,7 +46,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: modele, path: modele/ }
       - run: sudo apt-get install -y -q ffmpeg >/dev/null && pip install -q faster-whisper
-      - run: timeout 20000 python3 -u outils/dakheel.py ecouter ${{ matrix.part }} ${{ inputs.parts }} || true
+      - run: MODELE="${{ inputs.modele }}" VAD="${{ inputs.vad }}" timeout 20000 python3 -u outils/dakheel.py ecouter ${{ matrix.part }} ${{ inputs.parts }} || true
       - uses: actions/upload-artifact@v4
         with: { name: "asr-${{ matrix.part }}", path: work/asr/ }
   aligner:

@@ -76,7 +76,8 @@ def lister(maxi=None):
 
 def ecouter(part, parts):
     from faster_whisper import WhisperModel
-    model = WhisperModel(os.environ.get("MODELE", "modele"), device="cpu", compute_type="int8", cpu_threads=os.cpu_count())
+    nom = os.environ.get("MODELE", "")
+    model = WhisperModel(nom if nom and "/" not in nom else "modele", device="cpu", compute_type="int8", cpu_threads=os.cpu_count())
     liste = json.load(open(f"{WORK}/liste.json"))
     os.makedirs(f"{WORK}/asr", exist_ok=True)
     mine = [x for k, x in enumerate(liste) if k % parts == part]
@@ -98,7 +99,8 @@ def ecouter(part, parts):
                                  capture_output=True, check=True).stdout
             audio = np.frombuffer(pcm, dtype=np.float32)
             segs, info = model.transcribe(audio, language="ar", word_timestamps=True, beam_size=1,
-                                          vad_filter=True, condition_on_previous_text=False)
+                                          vad_filter=os.environ.get("VAD") == "1", condition_on_previous_text=False,
+                                          no_speech_threshold=None, log_prob_threshold=None, compression_ratio_threshold=None)
             words = [[round(w.start, 2), round(w.end, 2), w.word.strip()] for s in segs for w in (s.words or [])]
             json.dump({"size": len(data), "dur": round(info.duration, 2), "w": words}, open(dest, "w"), ensure_ascii=False)
         except Exception as e:
