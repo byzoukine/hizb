@@ -266,7 +266,7 @@ if __name__ == "__main__":
 
 # ---------- D'après les titres (sans reconnaissance vocale du texte entier) ----------
 
-PARTIEL = re.compile(r"من سور|ماتيسر|ما تيسر|اواخر|اوائل|استفتاح|بدايه|خواتيم|مقطع|مقاطع|ايات|ايه|جزء|اجزاء|ختام|اول")
+PARTIEL = re.compile(r"من سور|ماتيسر|ما تيسر|اواخر|اوايل|استفتاح|بدايه|خواتيم|فواتح|مقطع|مقاطع|ايات|ايه|جز|ختام|اول|اخر|بعض|اجزا")
 
 
 def chiffres(t):
@@ -298,7 +298,9 @@ def titres():
                         trouve.append((num, cnt, k))
                         break
         info = {"s": trouve[0][0]} if trouve else {}
-        if len(trouve) == 1 and "سورتي" not in t:
+        # Une deuxième sourate nommée sans le mot « سورة » : « سورة السجدة و الإنسان ».
+        autres = sum(1 for w in mots if len(w) > 3 and any(w == n for n, _, _ in noms))
+        if len(trouve) == 1 and "سورتي" not in t and autres <= 1:
             num, cnt, k = trouve[0]
             apres = " ".join(t.split()[k + 1:])
             m = re.search(r"(\d{1,3})\s*(?:-|–|ـ|إلى|الى|حتى)\s*(\d{1,3})", apres)
