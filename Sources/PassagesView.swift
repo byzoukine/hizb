@@ -93,7 +93,7 @@ struct PassagesView: View {
     private func recordingsCard(_ set: Recordings) -> some View {
         let mine = set.touching(player.tour.scope), have = library.recordings(in: set.name)
         let missing = mine.filter { !have.contains($0.u) }
-        let mb = missing.reduce(0) { $0 + $1.sz } / 1_000_000
+        let bytes = missing.reduce(0) { $0 + $1.sz }
         return VStack(alignment: .leading, spacing: 10) {
             Text(set.name).font(.ui(18, bold: true))
             Text(set.detail + "، \(set.items.count - set.unsorted.count) تلاوة معروفة الآيات، و\(set.unsorted.count) تصنّفها بنفسك.")
@@ -109,8 +109,9 @@ struct PassagesView: View {
                     Text(mine.isEmpty ? "لا توجد تلاوات لأحزاب محفوظي." : "كل تلاوات أحزاب محفوظي منزّلة (\(mine.count)).")
                         .font(.ui(14, bold: true)).foregroundStyle(theme.gold)
                 } else {
-                    WideButton(title: "تنزيل تلاوات محفوظي (\(missing.count)، \(mb) م.ب)") { library.downloadRecordings(missing, of: set) }
+                    WideButton(title: "تنزيل تلاوات محفوظي (\(missing.count))") { library.downloadRecordings(missing, of: set) }
                         .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
+                    Text("الحجم: \(megas(bytes)). يمكنك أيضًا التنزيل حزبًا حزبًا.").font(.ui(13)).foregroundStyle(theme.mut)
                 }
                 Button { choosingRecordings = true } label: {
                     Text("اختيار حسب الحزب، أو تصنيف تلاوات").font(.ui(15, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44)
@@ -532,7 +533,7 @@ struct RecordingsView: View {
                     Button {
                         library.downloadRecordings(missing, of: set)
                     } label: {
-                        Text("\(missing.reduce(0) { $0 + $1.sz } / 1_000_000) م.ب").font(.ui(13, bold: true))
+                        Text(megas(missing.reduce(0) { $0 + $1.sz })).font(.ui(13, bold: true))
                             .padding(.horizontal, 12).frame(minHeight: 40)
                             .background(theme.surf, in: Capsule())
                     }
@@ -608,4 +609,10 @@ struct RecordingsView: View {
             fetching = nil
         }
     }
+}
+
+/// Taille lisible : « 850 م.ب » ou « 1.7 غ.ب ».
+func megas(_ bytes: Int) -> String {
+    let mb = Double(bytes) / 1_000_000
+    return mb >= 1000 ? String(format: "%.1f غ.ب", mb / 1000) : "\(Int(mb.rounded())) م.ب"
 }
