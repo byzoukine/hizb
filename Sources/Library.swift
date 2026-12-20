@@ -1,4 +1,5 @@
 import AVFoundation
+import Network
 import SwiftUI
 
 struct Recitation: Codable, Identifiable, Equatable {
@@ -134,8 +135,117 @@ final class Library: ObservableObject {
 
     // MARK: Passages ajoutés
 
-    func passage(_ id: String) -> Passage? { passages.first { $0.id == id } }
-    func url(of passage: Passage) -> URL { folder("passages").appendingPathComponent(passage.file) }
+    func passage(_ id: String) -> Passage? {
+        passages.first { $0.id == id } ?? (id.hasPrefix(Self.remotePrefix) ? remote.first { $0.id == id }.map(withCache) : nil)
+    }
+    func url(of passage: Passage) -> URL {
+        passage.id.hasPrefix(Self.remotePrefix) ? cacheFolder.appendingPathComponent(passage.file)
+            : folder("passages").appendingPathComponent(passage.file)
+    }
+
+    // MARK: Tilawat du Dakheel écoutées sans téléchargement
+
+    static let remotePrefix = "dk:"
+    /// Taille gardée pour les tilawat récupérées pendant l'écoute.
+    static let cacheLimit: Int64 = 1_000_000_000
+    struct Cached: Codable { var start: Double; var end: Double; var level: Double; var used: Date }
+    @Published private(set) var online = false
+    private let monitor = NWPathMonitor()
+    private var cache: [String: Cached] = (UserDefaults.standard.data(forKey: "dakheelCache")
+        .flatMap { try? JSONDecoder().decode([String: Cached].self, from: $0) }) ?? [:]
+    private var cacheFolder: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dakheel", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Chaque passage reconnu des tilawat classées, comme un morceau possible.
+    private lazy var remote: [Passage] = {
+        guard let set = Recordings.dakheel else { return [] }
+        return set.items.flatMap { item in
+            item.runs.enumerated().map { k, r in
+                let s = Quran.place(r.from), e = Quran.place(r.to)
+                var p = Passage(id: Self.remotePrefix + item.u + ":\(k)",
+                                name: "\(Quran.shared.surahs[s.surah - 1].ar) \(s.ayah)–\(e.ayah)، \(item.y)هـ (الدخيل)",
+                                file: item.u + ".mp3", from: r.from, to: r.to,
+                                start: max(r.start, 0), end: r.end < 0 ? 100_000 : r.end, level: -20)
+                p.source = item.u
+                p.cuts = r.cuts.isEmpty ? nil : r.cuts
+                return p
+            }
+        }
+    }()
+
+    private func withCache(_ p: Passage) -> Passage {
+        guard let u = p.source, let c = cache[u] else { return p }
+        // Les instants reconnus restent ; ceux laissés au fichier entier prennent la voix mesurée.
+        return Passage(id: p.id, name: p.name, file: p.file, from: p.from, to: p.to,
+                       start: p.start > 0 ? p.start : c.start, end: p.end < 100_000 ? min(p.end, c.end + 1) : c.end,
+                       level: c.level, cuts: p.cuts, group: nil, source: p.source)
+    }
+
+    /// Morceaux pour le tirage : ceux de l'app, et les tilawat du Dakheel non téléchargées,
+    /// toutes en ligne, seulement celles déjà gardées hors ligne.
+    var candidates: [Passage] {
+        let have = Set(passages.compactMap(\.source))
+        return passages + remote.filter { p in
+            guard let u = p.source, !have.contains(u) else { return false }
+            return online || cache[u] != nil
+        }.map(withCache)
+    }
+
+    func startMonitoring() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            Task { @MainActor in if self?.online != up { self?.online = up } }
+        }
+        monitor.start(queue: DispatchQueue(label: "reseau"))
+    }
+
+    /// Récupère les tilawat du plan qui ne sont pas encore sur l'iPhone. Celles qu'on ne peut pas avoir
+    /// sont remplacées par la récitation, pour que la lecture parte quand même.
+    func ensure(_ plan: [Piece]) async -> [Piece] {
+        var out: [Piece] = []
+        for piece in plan {
+            guard let id = piece.passage, id.hasPrefix(Self.remotePrefix), let p = passage(id), let u = p.source,
+                  let set = Recordings.dakheel else { out.append(piece); continue }
+            let dest = url(of: p)
+            if FileManager.default.fileExists(atPath: dest.path), cache[u] != nil {
+                cache[u]?.used = Date()
+                out.append(piece)
+                continue
+            }
+            do {
+                let tmp = try await fetchWhole(URL(string: set.base + u + ".mp3")!, timeout: 25)
+                let sound = try await SoundProfile.measure(tmp)
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.moveItem(at: tmp, to: dest)
+                cache[u] = Cached(start: sound.start, end: sound.end, level: sound.level, used: Date())
+                out.append(piece)
+            } catch {
+                out.append(Piece(passage: nil, from: piece.from, to: piece.to))
+            }
+        }
+        trimCache(keeping: Set(out.compactMap { $0.passage.flatMap { passage($0)?.source } }))
+        return out
+    }
+
+    /// Efface les tilawat les moins récemment écoutées au-delà de la limite.
+    private func trimCache(keeping: Set<String>) {
+        let fm = FileManager.default
+        var sizes: [String: Int64] = [:]
+        for u in cache.keys {
+            let path = cacheFolder.appendingPathComponent(u + ".mp3").path
+            if let s = (try? fm.attributesOfItem(atPath: path))?[.size] as? Int64 { sizes[u] = s } else { cache[u] = nil }
+        }
+        var total = sizes.values.reduce(0, +)
+        for (u, _) in cache.sorted(by: { $0.value.used < $1.value.used }) where total > Self.cacheLimit && !keeping.contains(u) {
+            try? fm.removeItem(at: cacheFolder.appendingPathComponent(u + ".mp3"))
+            total -= sizes[u] ?? 0
+            cache[u] = nil
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(cache), forKey: "dakheelCache")
+    }
 
     /// Copie le fichier dans l'app après avoir vérifié qu'il contient bien du son.
     @discardableResult
@@ -233,7 +343,7 @@ final class Library: ObservableObject {
     }
 
     /// Fichier entier dans un dossier temporaire, avec la progression.
-    private func fetchWhole(_ url: URL) async throws -> URL {
+    private func fetchWhole(_ url: URL, timeout: Double = 90) async throws -> URL {
         let watch = TaskWatch()
         let ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -242,7 +352,7 @@ final class Library: ObservableObject {
             }
         }
         defer { ticker.cancel() }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
         let (file, response) = try await withTaskCancellationHandler {
             try await URLSession.shared.download(for: request, delegate: watch)

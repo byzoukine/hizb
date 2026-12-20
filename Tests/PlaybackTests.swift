@@ -383,4 +383,20 @@ final class PlaybackTests: XCTestCase {
             try XCTUnwrap(r.uiImage?.pngData()).write(to: URL(fileURLWithPath: "/tmp/captures/bouton-\(active).png"))
         }
     }
+
+    /// En ligne, une tilawa du Dakheel non téléchargée peut être tirée, puis est récupérée avant la lecture.
+    func testDakheelOnline() async throws {
+        let library = Library()
+        library.startMonitoring()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        print("ESSAI en ligne : \(library.online), candidats \(library.candidates.count), dont Dakheel \(library.candidates.filter { $0.id.hasPrefix(Library.remotePrefix) }.count)")
+        XCTAssertTrue(library.online)
+        let p = try XCTUnwrap(library.candidates.filter { $0.id.hasPrefix(Library.remotePrefix) }.min { $0.to - $0.from < $1.to - $1.from })
+        let out = await library.ensure([Piece(passage: p.id, from: p.from, to: p.to)])
+        let got = try XCTUnwrap(library.passage(p.id))
+        print("ESSAI récupéré \(p.name) : \(out.first?.passage ?? "remplacé") voix \(got.start)–\(got.end) niveau \(got.level)")
+        XCTAssertEqual(out.first?.passage, p.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: library.url(of: got).path))
+        XCTAssertLessThan(got.end, 100_000)
+    }
 }

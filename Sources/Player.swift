@@ -108,7 +108,7 @@ final class Player: NSObject, ObservableObject {
         // Parties de morceaux qui commencent dans ce hizb, rangées par premier verset.
         // Sans repères de versets, seul un enregistrement du hizb entier peut remplacer la récitation.
         var starting: [Int: [Piece]] = [:]
-        for p in library.passages {
+        for p in library.candidates {
             for part in p.segments where range.contains(part.lowerBound) {
                 guard cuttable || (part.lowerBound == range.lowerBound && part.upperBound >= range.upperBound) else { continue }
                 starting[part.lowerBound, default: []].append(Piece(passage: p.id, from: part.lowerBound, to: part.upperBound))
@@ -129,7 +129,13 @@ final class Player: NSObject, ObservableObject {
     }
 
     /// Réunit les morceaux en une seule bande, sans coupure entre eux.
-    private func compose(_ plan: [Piece], hizb: Int, file: URL, marks: [Double]?) async throws -> (AVPlayerItem, [Span]) {
+    private func compose(_ wanted: [Piece], hizb: Int, file: URL, marks: [Double]?) async throws -> (AVPlayerItem, [Span]) {
+        // Tilawat à récupérer d'abord ; sans réseau, la récitation les remplace.
+        var plan: [Piece] = []
+        for piece in await library.ensure(wanted) {
+            if piece.passage == nil, let last = plan.last, last.passage == nil, last.to + 1 == piece.from { plan[plan.count - 1].to = piece.to }
+            else { plan.append(piece) }
+        }
         let mix = AVMutableComposition(), precise = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
         let scale: CMTimeScale = 44_100, range = Quran.bounds(hizb)
         var at = CMTime.zero, spans: [Span] = []

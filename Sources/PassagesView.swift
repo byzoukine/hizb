@@ -98,6 +98,10 @@ struct PassagesView: View {
             Text(set.name).font(.ui(18, bold: true))
             Text(set.detail + "، \(set.items.count - set.unsorted.count) تلاوة معروفة الآيات، و\(set.unsorted.count) تصنّفها بنفسك.")
                 .font(.ui(14)).foregroundStyle(theme.mut)
+            Label(library.online ? "متصل: كل التلاوات المصنفة تدخل القرعة دون تنزيل." : "غير متصل: تدخل القرعة التلاوات الموجودة على الجهاز فقط.",
+                  systemImage: library.online ? "wifi" : "wifi.slash")
+                .font(.ui(13, bold: true)).foregroundStyle(library.online ? theme.gold : theme.mut)
+                .animation(.smooth, value: library.online)
             if let p = library.pack, library.packName == set.name {
                 Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
                     .contentTransition(.numericText()).animation(.smooth, value: p.done)

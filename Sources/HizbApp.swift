@@ -8,6 +8,7 @@ struct HizbApp: App {
 
     init() {
         let l = Library()
+        l.startMonitoring()
         _library = StateObject(wrappedValue: l)
         _player = StateObject(wrappedValue: Player(library: l))
     }
