@@ -574,7 +574,7 @@ struct RecordingsView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(r.t).font(.ui(14)).fixedSize(horizontal: false, vertical: true)
-                            Text("\(r.y)هـ").font(.ui(12)).foregroundStyle(theme.mut)
+                            Text(verbatim: "\(r.y)هـ").font(.ui(12)).foregroundStyle(theme.mut)
                         }
                         Spacer(minLength: 4)
                         if have.contains(r.u) {
