@@ -40,7 +40,11 @@ def lister(maxi=None):
         vus = set(cats)
 
         def parcourir(url, year, contexte):
-            page = get(url).decode()
+            try:
+                page = get(url).decode()
+            except Exception as e:
+                print("absent", url, e, flush=True)
+                return 0
             seen = set()
             for i, txt in re.findall(r'href="[^"]*/%s/(\d+)"[^>]*>(.*?)</a>' % section, page, re.S):
                 t = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", txt)).split())
