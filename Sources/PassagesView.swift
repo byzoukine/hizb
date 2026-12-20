@@ -15,6 +15,7 @@ struct PassagesView: View {
     @State private var opened: Set<String> = []
     @State private var groupToDelete: String?
     @State private var choosingRecordings = false
+    @AppStorage("dakheelDraw") private var dakheelDraw = true
 
     var body: some View {
         ScrollView {
@@ -98,10 +99,16 @@ struct PassagesView: View {
             Text(set.name).font(.ui(18, bold: true))
             Text(set.detail + "، \(set.items.count - set.unsorted.count) تلاوة معروفة الآيات، و\(set.unsorted.count) تصنّفها بنفسك.")
                 .font(.ui(14)).foregroundStyle(theme.mut)
+            Toggle(isOn: $dakheelDraw.animation(.smooth)) {
+                Text("إدخال تلاوات الدخيل في القرعة").font(.ui(15, bold: true))
+            }
+            .toggleStyle(CheckBox())
+            if dakheelDraw {
             Label(library.online ? "متصل: كل التلاوات المصنفة تدخل القرعة دون تنزيل." : "غير متصل: تدخل القرعة التلاوات الموجودة على الجهاز فقط.",
                   systemImage: library.online ? "wifi" : "wifi.slash")
                 .font(.ui(13, bold: true)).foregroundStyle(library.online ? theme.gold : theme.mut)
                 .animation(.smooth, value: library.online)
+            }
             if let p = library.pack, library.packName == set.name {
                 Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
                     .contentTransition(.numericText()).animation(.smooth, value: p.done)
@@ -619,4 +626,24 @@ struct RecordingsView: View {
 func megas(_ bytes: Int) -> String {
     let mb = Double(bytes) / 1_000_000
     return mb >= 1000 ? String(format: "%.1f غ.ب", mb / 1000) : "\(Int(mb.rounded())) م.ب"
+}
+
+/// Case à cocher, plutôt qu'un interrupteur.
+struct CheckBox: ToggleStyle {
+    @Environment(\.theme) private var theme
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.title2).foregroundStyle(configuration.isOn ? theme.gold : theme.mut)
+                    .contentTransition(.symbolEffect(.replace))
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: configuration.isOn)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
 }

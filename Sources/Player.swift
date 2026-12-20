@@ -240,7 +240,7 @@ final class Player: NSObject, ObservableObject {
         }
         let fresh = plan == nil && verse == nil && start == 0
         let ready = prepared.flatMap { p in
-            fresh && p.hizb == n && p.first == first && p.recitation == library.selectedID && p.passages == library.passages ? p : nil
+            fresh && p.hizb == n && p.first == first && p.recitation == library.selectedID && p.passages == library.candidates ? p : nil
         }
         forgetPrepared()
         let pieces = plan ?? makePlan(n, from: first), marks = ready?.marks ?? library.marks(n)
@@ -423,7 +423,7 @@ final class Player: NSObject, ObservableObject {
         let (n, first, _) = following(current)
         guard let file = library.files[n] else { return }
         let pieces = makePlan(n, from: first), marks = library.marks(n)
-        let recitation = library.selectedID, passages = library.passages
+        let recitation = library.selectedID, passages = library.candidates
         preparing = Task {
             if let (item, spans) = try? await compose(pieces, hizb: n, file: file, marks: marks), !Task.isCancelled {
                 prepared = Prepared(hizb: n, first: first, recitation: recitation, passages: passages, item: item, spans: spans, marks: marks)

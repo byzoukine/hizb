@@ -187,6 +187,10 @@ final class Library: ObservableObject {
     /// Morceaux pour le tirage : ceux de l'app, et les tilawat du Dakheel non téléchargées,
     /// toutes en ligne, seulement celles déjà gardées hors ligne.
     var candidates: [Passage] {
+        // Case « جامع الدخيل في القرعة » décochée : aucune tilawa du Dakheel, même téléchargée.
+        guard UserDefaults.standard.object(forKey: "dakheelDraw") as? Bool ?? true else {
+            return passages.filter { $0.group != Recordings.dakheel?.name }
+        }
         let have = Set(passages.compactMap(\.source))
         return passages + remote.filter { p in
             guard let u = p.source, !have.contains(u) else { return false }

@@ -385,6 +385,8 @@ def assembler():
     liste = json.load(open(f"{WORK}/liste.json"))
     items, stats = [], defaultdict(int)
     for it in liste:
+        if it["y"] < 1430:  # enregistrements anciens écartés
+            continue
         v = ti.get(it["id"], {})
         e = {"u": it["id"], "t": it["t"], "y": it["y"]}
         if "s" in v:

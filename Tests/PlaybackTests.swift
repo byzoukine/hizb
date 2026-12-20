@@ -346,7 +346,7 @@ final class PlaybackTests: XCTestCase {
         let set = try XCTUnwrap(Recordings.dakheel)
         let sorted = set.items.filter { !$0.runs.isEmpty }
         print("ESSAI dakheel : \(set.items.count) tilawat, \(sorted.count) classées, \(set.unsorted.count) à classer")
-        XCTAssertGreaterThan(sorted.count, 500)
+        XCTAssertGreaterThan(sorted.count, 500); XCTAssertTrue(set.items.allSatisfy { $0.y >= 1430 })
         for r in sorted { for run in r.runs { XCTAssertLessThanOrEqual(run.from, run.to); XCTAssertTrue((1...6236).contains(run.to)) } }
         XCTAssertFalse(set.touching([60]).isEmpty)
     }
@@ -398,5 +398,13 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(out.first?.passage, p.id)
         XCTAssertTrue(FileManager.default.fileExists(atPath: library.url(of: got).path))
         XCTAssertLessThan(got.end, 100_000)
+    }
+
+    /// Case décochée : plus aucune tilawa du Dakheel dans le tirage.
+    func testDakheelOff() {
+        let library = Library()
+        UserDefaults.standard.set(false, forKey: "dakheelDraw")
+        defer { UserDefaults.standard.removeObject(forKey: "dakheelDraw") }
+        XCTAssertFalse(library.candidates.contains { $0.id.hasPrefix(Library.remotePrefix) || $0.group == Recordings.dakheel?.name })
     }
 }
