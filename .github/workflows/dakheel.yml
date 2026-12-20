@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -u outils/dakheel.py lister ${{ inputs.max }}
       - run: curl -sfL --retry 4 -A "Mozilla/5.0" -o work/coran.json https://api.alquran.cloud/v1/quran/quran-simple-clean
+      - run: python3 -u outils/dakheel.py titres
       - name: Modèle
         if: contains(inputs.modele, '/')
         run: |
@@ -46,9 +47,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: modele, path: modele/ }
       - run: sudo apt-get install -y -q ffmpeg >/dev/null && pip install -q faster-whisper
-      - run: MODELE="${{ inputs.modele }}" VAD="${{ inputs.vad }}" timeout 20000 python3 -u outils/dakheel.py ecouter ${{ matrix.part }} ${{ inputs.parts }} || true
+      - run: MODELE="${{ inputs.modele }}" VAD="${{ inputs.vad }}" timeout 20000 python3 -u outils/dakheel.py debuts ${{ matrix.part }} ${{ inputs.parts }} || true
       - uses: actions/upload-artifact@v4
-        with: { name: "asr-${{ matrix.part }}", path: work/asr/ }
+        with: { name: "asr-${{ matrix.part }}", path: work/debuts/ }
   aligner:
     needs: ecouter
     if: always()
@@ -60,8 +61,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: liste, path: work/ }
       - uses: actions/download-artifact@v4
-        with: { pattern: "asr-*", path: work/asr/, merge-multiple: true }
-      - run: python3 -u outils/dakheel.py aligner || true
+        with: { pattern: "asr-*", path: work/debuts/, merge-multiple: true }
+      - run: python3 -u outils/dakheel.py assembler || true
       - name: Résultats sur la branche donnees
         run: |
           git config user.name "hizb" && git config user.email "hizb@users.noreply.github.com"

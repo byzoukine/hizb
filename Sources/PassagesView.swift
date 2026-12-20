@@ -96,7 +96,8 @@ struct PassagesView: View {
         let mb = missing.reduce(0) { $0 + $1.sz } / 1_000_000
         return VStack(alignment: .leading, spacing: 10) {
             Text(set.name).font(.ui(18, bold: true))
-            Text(set.detail + "، \(set.items.count) تلاوة مسجلة في الصلاة، مرتبة بالآيات.").font(.ui(14)).foregroundStyle(theme.mut)
+            Text(set.detail + "، \(set.items.count - set.unsorted.count) تلاوة معروفة الآيات، و\(set.unsorted.count) تصنّفها بنفسك.")
+                .font(.ui(14)).foregroundStyle(theme.mut)
             if let p = library.pack, library.packName == set.name {
                 Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
                     .contentTransition(.numericText()).animation(.smooth, value: p.done)
@@ -112,7 +113,7 @@ struct PassagesView: View {
                         .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
                 }
                 Button { choosingRecordings = true } label: {
-                    Text("اختيار حسب الحزب").font(.ui(15, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44)
+                    Text("اختيار حسب الحزب، أو تصنيف تلاوات").font(.ui(15, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
             }
@@ -203,7 +204,20 @@ struct PassagesView: View {
     }
 }
 
+/// Fichier déjà téléchargé d'une collection, dont l'utilisateur donne les versets.
+struct Preset: Identifiable {
+    let file: URL
+    let name: String
+    let surah: Int?
+    let group: String
+    let source: String
+    var id: String { source }
+}
+
 struct AddPassageView: View {
+    var preset: Preset?
+    @State private var listening: AVAudioPlayer?
+    @State private var listenTime = 0.0
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @Environment(\.theme) private var theme
@@ -229,7 +243,8 @@ struct AddPassageView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                SheetTitle(text: "إضافة مقطع")
+                SheetTitle(text: preset == nil ? "إضافة مقطع" : "تحديد الآيات")
+                if let preset { presetHeader(preset) } else {
                 Button { picking = true } label: {
                     Text(file?.lastPathComponent ?? "اختر ملف MP3").multilineTextAlignment(.center)
                         .padding(12).frame(maxWidth: .infinity, minHeight: 84)
@@ -238,6 +253,7 @@ struct AddPassageView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("اسم المقطع").foregroundStyle(theme.mut)
                     TextField("مثال: تراويح 1445", text: $name)
@@ -254,6 +270,7 @@ struct AddPassageView: View {
         }
         .background(theme.bg.ignoresSafeArea())
         .onAppear(perform: prefill)
+        .onDisappear { listening?.stop() }
         .sheet(item: $choosing) { c in
             ChoiceView(choice: c, surah: surahs[c.end], ayah: ayahs[c.end]) { value in
                 if c.ayah { ayahs[c.end] = value } else { choose(value, c.end) }
@@ -312,7 +329,53 @@ struct AddPassageView: View {
         if i == 0 { surahs[1] = surah; ayahs[1] = Quran.ayahCounts[surah - 1] }
     }
 
+    /// Écoute du fichier, pour reconnaître les versets récités.
+    private func presetHeader(_ p: Preset) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(p.name).font(.ui(15, bold: true))
+            Text("استمع إلى التلاوة ثم اختر أول آية وآخر آية، دون الفاتحة.").font(.ui(13)).foregroundStyle(theme.mut)
+            HStack(spacing: 12) {
+                Button {
+                    if let l = listening, l.isPlaying { l.pause() } else {
+                        if listening == nil {
+                            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                            listening = try? AVAudioPlayer(contentsOf: p.file)
+                        }
+                        if player.isPlaying { player.pause() }
+                        listening?.play()
+                    }
+                    listenTime = listening?.currentTime ?? 0
+                } label: {
+                    Image(systemName: listening?.isPlaying == true ? "pause.fill" : "play.fill")
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 50, height: 50).background(theme.surf, in: Circle())
+                }
+                .buttonStyle(Press())
+                .accessibilityLabel(listening?.isPlaying == true ? "إيقاف مؤقت" : "استماع")
+                Slider(value: Binding(get: { listenTime }, set: { listenTime = $0; listening?.currentTime = $0 }),
+                       in: 0...max(listening?.duration ?? 1, 1))
+                    .tint(theme.gold)
+                Text(clock(listenTime)).font(.ui(13)).foregroundStyle(theme.mut).monospacedDigit()
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .padding(14)
+        .background(theme.surf.opacity(0.6), in: RoundedRectangle(cornerRadius: 18))
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
+            if let l = listening, l.isPlaying { listenTime = l.currentTime }
+        }
+    }
+
     private func prefill() {
+        if let preset {
+            file = preset.file
+            if name.isEmpty { name = preset.name }
+            if let s = preset.surah {
+                surahs = [s, s]
+                ayahs = [1, Quran.ayahCounts[s - 1]]
+                return
+            }
+        }
         let start = Quran.place(Quran.bounds(player.tour.hizb).lowerBound)
         surahs = [start.surah, start.surah]
         ayahs = [start.ayah, min(start.ayah + 9, Quran.ayahCounts[start.surah - 1])]
@@ -325,7 +388,9 @@ struct AddPassageView: View {
         let title = name.trimmingCharacters(in: .whitespaces)
         Task {
             do {
-                let p = try await library.addPassage(file, name: title.isEmpty ? "مقطع" : title, from: from, to: to)
+                listening?.stop()
+                let p = try await library.addPassage(file, name: title.isEmpty ? "مقطع" : title, from: from, to: to,
+                                                     group: preset?.group, move: preset != nil, origin: preset?.source)
                 if p.crossed.isEmpty { dismiss() } else { withAnimation(.snappy(duration: 0.3)) { added = p } }
             } catch { failure = error.localizedDescription }
             saving = false
@@ -407,18 +472,27 @@ private struct ChoiceView: View {
     private func choose(_ n: Int) { pick(n); dismiss() }
 }
 
-/// Les tilawat en prière, hizb par hizb : combien existent, combien sont déjà dans l'app.
+/// Les tilawat en prière : par hizb pour celles dont les versets sont connus, et celles à classer soi-même.
 struct RecordingsView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @Environment(\.theme) private var theme
     let set: Recordings
+    @State private var mode = 0
+    @State private var surahOpen: Set<Int> = []
+    @State private var fetching: String?
+    @State private var preset: Preset?
 
     var body: some View {
         let have = library.recordings(in: set.name)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 SheetTitle(text: set.name)
+                Picker("", selection: $mode.animation(.smooth(duration: 0.3))) {
+                    Text("حسب الحزب").tag(0)
+                    Text("غير مصنفة (\(set.unsorted.count))").tag(1)
+                }
+                .pickerStyle(.segmented).padding(.bottom, 12)
                 if let p = library.pack, library.packName == set.name {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
@@ -428,44 +502,110 @@ struct RecordingsView: View {
                     .padding(.bottom, 10)
                     .transition(.opacity)
                 }
-                ForEach(1...60, id: \.self) { h in
-                    let all = set.touching([h]), missing = all.filter { !have.contains($0.u) }
-                    HStack(spacing: 14) {
-                        ZStack {
-                            Star().fill(player.tour.scope.contains(h) ? theme.surf : .clear)
-                            Star().stroke(theme.gold.opacity(player.tour.scope.contains(h) ? 1 : 0.4), lineWidth: 1.2)
-                            Text("\(h)").font(.ui(20, bold: true))
-                        }
-                        .frame(width: 50, height: 50)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Quran.shared.range(h)).font(.ui(14)).lineLimit(1)
-                            Text(all.isEmpty ? "لا توجد تلاوات" : "\(all.count) تلاوة، منزّل منها \(all.count - missing.count)")
-                                .font(.ui(13)).foregroundStyle(theme.mut)
-                                .contentTransition(.numericText())
-                        }
-                        Spacer(minLength: 4)
-                        if !missing.isEmpty {
-                            Button {
-                                library.downloadRecordings(missing, of: set)
-                            } label: {
-                                Text("\(missing.reduce(0) { $0 + $1.sz } / 1_000_000) م.ب").font(.ui(13, bold: true))
-                                    .padding(.horizontal, 12).frame(minHeight: 40)
-                                    .background(theme.surf, in: Capsule())
-                            }
-                            .buttonStyle(Press())
-                            .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
-                            .accessibilityLabel("تنزيل تلاوات الحزب \(h)")
-                        } else if !all.isEmpty {
-                            Image(systemName: "checkmark").foregroundStyle(theme.gold)
-                        }
-                    }
-                    .frame(minHeight: 66)
-                    .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
-                }
+                if mode == 0 { byHizb(have) } else { unsorted(have) }
             }
             .padding(20)
             .animation(.smooth(duration: 0.3), value: library.pack == nil)
         }
         .background(theme.bg.ignoresSafeArea())
+        .sheet(item: $preset) { AddPassageView(preset: $0).arabic(theme) }
+    }
+
+    @ViewBuilder private func byHizb(_ have: Set<String>) -> some View {
+        ForEach(1...60, id: \.self) { h in
+            let all = set.touching([h]), missing = all.filter { !have.contains($0.u) }
+            HStack(spacing: 14) {
+                ZStack {
+                    Star().fill(player.tour.scope.contains(h) ? theme.surf : .clear)
+                    Star().stroke(theme.gold.opacity(player.tour.scope.contains(h) ? 1 : 0.4), lineWidth: 1.2)
+                    Text("\(h)").font(.ui(20, bold: true))
+                }
+                .frame(width: 50, height: 50)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Quran.shared.range(h)).font(.ui(14)).lineLimit(1)
+                    Text(all.isEmpty ? "لا توجد تلاوات مصنفة" : "\(all.count) تلاوة، منزّل منها \(all.count - missing.count)")
+                        .font(.ui(13)).foregroundStyle(theme.mut)
+                        .contentTransition(.numericText())
+                }
+                Spacer(minLength: 4)
+                if !missing.isEmpty {
+                    Button {
+                        library.downloadRecordings(missing, of: set)
+                    } label: {
+                        Text("\(missing.reduce(0) { $0 + $1.sz } / 1_000_000) م.ب").font(.ui(13, bold: true))
+                            .padding(.horizontal, 12).frame(minHeight: 40)
+                            .background(theme.surf, in: Capsule())
+                    }
+                    .buttonStyle(Press())
+                    .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
+                    .accessibilityLabel("تنزيل تلاوات الحزب \(h)")
+                } else if !all.isEmpty {
+                    Image(systemName: "checkmark").foregroundStyle(theme.gold)
+                }
+            }
+            .frame(minHeight: 66)
+            .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+        }
+    }
+
+    /// Rangées par la sourate citée dans le titre.
+    @ViewBuilder private func unsorted(_ have: Set<String>) -> some View {
+        let groups = Dictionary(grouping: set.unsorted) { $0.s ?? 0 }
+        Text("لم نعرف آياتها بدقة من عنوانها. نزّل التلاوة، واستمع إليها، ثم حدد أول آية وآخرها.")
+            .font(.ui(13)).foregroundStyle(theme.mut).padding(.bottom, 8)
+        ForEach(groups.keys.sorted { ($0 == 0 ? 999 : $0) < ($1 == 0 ? 999 : $1) }, id: \.self) { s in
+            let items = groups[s] ?? [], open = surahOpen.contains(s)
+            Button {
+                withAnimation(.snappy(duration: 0.3)) { if open { surahOpen.remove(s) } else { surahOpen.insert(s) } }
+            } label: {
+                HStack {
+                    Text(s == 0 ? "سورة غير مذكورة" : "\(s). " + Quran.shared.surahs[s - 1].ar).font(.ui(16, bold: true))
+                    Spacer()
+                    Text("\(items.count)").font(.ui(14)).foregroundStyle(theme.mut)
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.mut)
+                }
+                .frame(minHeight: 54).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+            if open {
+                ForEach(items) { r in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.t).font(.ui(14)).fixedSize(horizontal: false, vertical: true)
+                            Text("\(r.y)هـ").font(.ui(12)).foregroundStyle(theme.mut)
+                        }
+                        Spacer(minLength: 4)
+                        if have.contains(r.u) {
+                            Image(systemName: "checkmark").foregroundStyle(theme.gold)
+                        } else if fetching == r.u {
+                            ProgressView().frame(width: 44, height: 44)
+                        } else {
+                            Button { classify(r) } label: {
+                                Image(systemName: "arrow.down.circle").font(.title3).frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(Press())
+                            .disabled(fetching != nil)
+                            .accessibilityLabel("تنزيل وتحديد الآيات")
+                        }
+                    }
+                    .padding(.leading, 12).frame(minHeight: 60)
+                    .overlay(alignment: .bottom) { theme.line.opacity(0.5).frame(height: 1) }
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func classify(_ r: Recording) {
+        fetching = r.u
+        Task {
+            do {
+                let url = try await library.fetchRecording(r, of: set)
+                preset = Preset(file: url, name: (r.s.map { Quran.shared.surahs[$0 - 1].ar + "، " } ?? "") + "\(r.y)هـ",
+                                surah: r.s, group: set.name, source: r.u)
+            } catch { library.message = "تعذر تنزيل التلاوة. تحقق من الاتصال." }
+            fetching = nil
+        }
     }
 }

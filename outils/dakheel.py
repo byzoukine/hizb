@@ -262,3 +262,156 @@ if __name__ == "__main__":
         ecouter(int(sys.argv[2]), int(sys.argv[3]))
     elif cmd == "aligner":
         aligner()
+
+
+# ---------- D'après les titres (sans reconnaissance vocale du texte entier) ----------
+
+PARTIEL = re.compile(r"من سور|ماتيسر|ما تيسر|اواخر|اوائل|استفتاح|بدايه|خواتيم|مقطع|مقاطع|ايات|ايه|جزء|اجزاء|ختام|اول")
+
+
+def chiffres(t):
+    return t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+
+
+def titres():
+    d = json.load(open(f"{WORK}/coran.json"))["data"]["surahs"]
+    noms = []
+    for s in d:
+        n = norm(s["name"]).replace("سوره", "", 1)
+        noms.append((n, s["number"], len(s["ayahs"])))
+    noms.sort(key=lambda x: -len(x[0]))
+    debut = [0]
+    for s in d:
+        debut.append(debut[-1] + len(s["ayahs"]))
+    out = {}
+    for it in json.load(open(f"{WORK}/liste.json")):
+        t = chiffres(it["t"])
+        t = re.sub(r"\d{1,2}\s*[-/]\s*\d{1,2}\s*[-/]\s*\d{2,4}", " ", t)  # dates
+        t = re.sub(r"\b1[34]\d\d\b", " ", t)  # années
+        mots = [norm(w) for w in t.split()]
+        trouve = []
+        for k, w in enumerate(mots):
+            if w in ("سوره", "سورتي", "لسوره", "بسوره") and k + 1 < len(mots):
+                suite = "".join(mots[k + 1: k + 3])
+                for n, num, cnt in noms:
+                    if suite.startswith(n) or mots[k + 1] == n:
+                        trouve.append((num, cnt, k))
+                        break
+        info = {"s": trouve[0][0]} if trouve else {}
+        if len(trouve) == 1 and "سورتي" not in t:
+            num, cnt, k = trouve[0]
+            apres = " ".join(t.split()[k + 1:])
+            m = re.search(r"(\d{1,3})\s*(?:-|–|ـ|إلى|الى|حتى)\s*(\d{1,3})", apres)
+            if m and 1 <= int(m.group(1)) <= int(m.group(2)) <= cnt:
+                info["r"] = [debut[num - 1] + int(m.group(1)), debut[num - 1] + int(m.group(2))]
+            elif not m and not re.search(r"\d", apres.split("-")[0]) and not PARTIEL.search(norm_phrase(t)) and "(" not in t:
+                info["r"] = [debut[num - 1] + 1, debut[num]]
+        out[it["id"]] = info
+    json.dump(out, open(f"{WORK}/titres.json", "w"), ensure_ascii=False)
+    print("titres", len(out), "avec sourate", sum(1 for v in out.values() if "s" in v), "avec versets", sum(1 for v in out.values() if "r" in v))
+    for k, v in list(out.items())[:400]:
+        if "r" in v:
+            print("  ", k, v["r"], next(x["t"] for x in json.load(open(f"{WORK}/liste.json")) if x["id"] == k)[:70])
+
+
+def norm_phrase(t):
+    return " ".join(norm(w) for w in t.split())
+
+
+def debuts(part, parts):
+    """Pour les morceaux identifiés par leur titre : durée, et fin de la Fatiha si le fichier commence par elle."""
+    from faster_whisper import WhisperModel
+    nom = os.environ.get("MODELE", "")
+    model = WhisperModel(nom if nom and "/" not in nom else "modele", device="cpu", compute_type="int8", cpu_threads=os.cpu_count())
+    ti = json.load(open(f"{WORK}/titres.json"))
+    ids = sorted(k for k, v in ti.items() if "r" in v)
+    os.makedirs(f"{WORK}/debuts", exist_ok=True)
+    import numpy as np
+    for n, rid in enumerate(ids):
+        if n % parts != part:
+            continue
+        dest = f"{WORK}/debuts/{rid}.json"
+        mp3 = f"/tmp/{rid}.mp3"
+        try:
+            data = get(f"{MEDIA}yaldosry-{rid}.mp3")
+            open(mp3, "wb").write(data)
+            dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", mp3],
+                                       capture_output=True, text=True).stdout.strip() or 0)
+            pcm = subprocess.run(["ffmpeg", "-v", "error", "-t", "100", "-i", mp3, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                                 capture_output=True, check=True).stdout
+            segs, _ = model.transcribe(np.frombuffer(pcm, dtype=np.float32), language="ar", word_timestamps=True, beam_size=1,
+                                       condition_on_previous_text=False, no_speech_threshold=None,
+                                       log_prob_threshold=None, compression_ratio_threshold=None)
+            words = [(w.start, w.end, norm(w.word)) for s in segs for w in (s.words or [])]
+            fatiha = sum(1 for _, _, w in words[:60] if w in ("الحمد", "العالمين", "الدين", "نعبد", "نستعين", "المستقيم", "المغضوب", "الضالين"))
+            fin = None
+            if fatiha >= 3:
+                for s, e, w in words:
+                    if proche(w, "الضالين") or w in ("امين", "امين"):
+                        fin = e
+                json.dump({"size": len(data), "dur": dur, "start": round(fin + 0.4, 2) if fin else None, "fatiha": fatiha}, open(dest, "w"))
+            else:
+                json.dump({"size": len(data), "dur": dur, "start": None, "fatiha": fatiha}, open(dest, "w"))
+        except Exception as e:
+            json.dump({"err": repr(e)[:120]}, open(dest, "w"))
+        if os.path.exists(mp3):
+            os.remove(mp3)
+        print(n, rid, flush=True)
+
+
+def assembler():
+    d = json.load(open(f"{WORK}/coran.json"))["data"]["surahs"]
+    mots = []
+    for s in d:
+        for a in s["ayahs"]:
+            mots.append(len(a["text"].split()))
+    qdc = json.load(open("outils/qdc.json"))
+    debut = [0]
+    for s in d:
+        debut.append(debut[-1] + len(s["ayahs"]))
+    def murattal(v0, v1):
+        """Durée des versets dans le مرتل du cheikh, d'après ses repères."""
+        tot = 0.0
+        for s in range(1, 115):
+            a, b = max(v0, debut[s - 1] + 1), min(v1, debut[s])
+            if a <= b:
+                q = qdc[str(s)]
+                m = q["marks"] + [q["length"]]
+                tot += m[b - debut[s - 1]] - m[a - 1 - debut[s - 1]]
+        return tot
+    ti = json.load(open(f"{WORK}/titres.json"))
+    liste = json.load(open(f"{WORK}/liste.json"))
+    items, stats = [], defaultdict(int)
+    for it in liste:
+        v = ti.get(it["id"], {})
+        e = {"u": it["id"], "t": it["t"], "y": it["y"]}
+        if "s" in v:
+            e["s"] = v["s"]
+        p = f"{WORK}/debuts/{it['id']}.json"
+        if "r" in v and os.path.exists(p):
+            x = json.load(open(p))
+            if "err" in x:
+                stats["absent"] += 1
+                continue
+            e["sz"] = x["size"]
+            start = x["start"] if x["start"] is not None else -1
+            if x["fatiha"] >= 3 and x["start"] is None:
+                stats["fatiha sans fin"] += 1
+            else:
+                ratio = (x["dur"] - max(0, start)) / max(1, murattal(*v["r"]))
+                if 0.7 <= ratio <= 2.3:
+                    e["r"] = [[v["r"][0], v["r"][1], start, -1]]
+                    stats["classés"] += 1
+                else:
+                    stats["durée incohérente"] += 1
+        if "r" not in e:
+            e["sz"] = e.get("sz", 0)
+            stats["à classer"] += 1
+        items.append(e)
+    json.dump({"name": "جامع الدخيل", "detail": "تلاوات ياسر الدوسري في الصلوات بجامع الدخيل بالرياض",
+               "base": MEDIA + "yaldosry-", "items": items}, open("Resources/dakheel.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    print(dict(stats))
+
+
+if __name__ == "__main__" and sys.argv[1] in ("titres", "debuts", "assembler"):
+    {"titres": titres, "assembler": assembler}.get(sys.argv[1], lambda: debuts(int(sys.argv[2]), int(sys.argv[3])))()

@@ -139,7 +139,7 @@ final class Library: ObservableObject {
 
     /// Copie le fichier dans l'app après avoir vérifié qu'il contient bien du son.
     @discardableResult
-    func addPassage(_ source: URL, name: String, from: Int, to: Int, group: String? = nil, move: Bool = false) async throws -> Passage {
+    func addPassage(_ source: URL, name: String, from: Int, to: Int, group: String? = nil, move: Bool = false, origin: String? = nil) async throws -> Passage {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
         let sound = try await SoundProfile.measure(source)
@@ -147,6 +147,7 @@ final class Library: ObservableObject {
         var p = Passage(id: id, name: name, file: id + "." + source.pathExtension.lowercased(), from: from, to: to,
                         start: sound.start, end: sound.end, level: sound.level)
         p.group = group
+        p.source = origin
         try fm.createDirectory(at: folder("passages"), withIntermediateDirectories: true)
         // Déplacer plutôt que copier : un gros fichier téléchargé n'occupe pas deux fois la place.
         if move { try fm.moveItem(at: source, to: url(of: p)) } else { try fm.copyItem(at: source, to: url(of: p)) }
@@ -225,6 +226,11 @@ final class Library: ObservableObject {
     }
 
     func stopPack() { packJob?.cancel() }
+
+    /// Un seul enregistrement, pour que l'utilisateur en donne lui-même les versets.
+    func fetchRecording(_ item: Recording, of set: Recordings) async throws -> URL {
+        try await fetchWhole(URL(string: set.base + item.u + ".mp3")!)
+    }
 
     /// Fichier entier dans un dossier temporaire, avec la progression.
     private func fetchWhole(_ url: URL) async throws -> URL {
@@ -313,8 +319,10 @@ final class Library: ObservableObject {
         for r in item.runs {
             let s = Quran.place(r.from), e = Quran.place(r.to)
             let name = Quran.shared.surahs[s.surah - 1].ar + " \(s.ayah)–" + (e.surah == s.surah ? "" : Quran.shared.surahs[e.surah - 1].ar + " ") + "\(e.ayah)، \(item.y)هـ"
+            // −1 : début ou fin de la voix dans le fichier.
             var p = Passage(id: UUID().uuidString, name: name, file: file, from: r.from, to: r.to,
-                            start: max(r.start, 0), end: min(r.end, sound.end + 1), level: sound.level)
+                            start: r.start < 0 ? sound.start : r.start, end: r.end < 0 ? sound.end : min(r.end, sound.end + 1),
+                            level: sound.level)
             p.group = group
             p.source = item.u
             p.cuts = r.cuts.isEmpty ? nil : r.cuts
@@ -528,25 +536,31 @@ struct Recording: Decodable, Identifiable {
     let t: String
     let y: Int
     let sz: Int
+    /// Sourate citée dans le titre, quand les versets ne sont pas connus.
+    let s: Int?
     let runs: [Run]
     /// Hizbs couverts par au moins un passage.
     let hizbs: Set<Int>
     var id: String { u }
 
-    private enum Keys: String, CodingKey { case u, t, y, sz, r }
+    private enum Keys: String, CodingKey { case u, t, y, sz, s, r }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         u = try c.decode(String.self, forKey: .u)
         t = try c.decode(String.self, forKey: .t)
         y = try c.decode(Int.self, forKey: .y)
-        sz = try c.decode(Int.self, forKey: .sz)
-        var list = try c.nestedUnkeyedContainer(forKey: .r), out: [Run] = []
-        while !list.isAtEnd {
+        sz = try c.decodeIfPresent(Int.self, forKey: .sz) ?? 0
+        s = try c.decodeIfPresent(Int.self, forKey: .s)
+        var out: [Run] = []
+        if c.contains(.r) {
+          var list = try c.nestedUnkeyedContainer(forKey: .r)
+          while !list.isAtEnd {
             var r = try list.nestedUnkeyedContainer()
             let a = try r.decode(Int.self), b = try r.decode(Int.self), s = try r.decode(Double.self), e = try r.decode(Double.self)
             let cuts = r.isAtEnd ? [:] : try r.decode([String: Double].self)
             out.append(Run(from: a, to: b, start: s, end: e,
                            cuts: Dictionary(uniqueKeysWithValues: cuts.compactMap { k, v in Int(k).map { ($0, v) } })))
+          }
         }
         runs = out
         hizbs = Set(out.flatMap { Array(Quran.hizb(of: $0.from)...Quran.hizb(of: $0.to)) })
@@ -579,6 +593,9 @@ struct Recordings: Decodable {
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(Recordings.self, from: data)
     }()
+
+    /// Enregistrements dont les versets ne sont pas connus : à classer par l'utilisateur.
+    var unsorted: [Recording] { items.filter { $0.runs.isEmpty } }
 
     func touching(_ hizbs: Set<Int>) -> [Recording] {
         if hizbs.count == 1, let h = hizbs.first { return byHizb[h] ?? [] }
