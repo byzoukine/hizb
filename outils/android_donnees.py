@@ -37,15 +37,24 @@ def qatami(s):
         try:return env(get(f'https://everyayah.com/data/Nasser_Alqatami_128kbps/{s:03d}{x:03d}.mp3'))
         except Exception:return None
     with cf.ThreadPoolExecutor(5) as ex:V=list(ex.map(ay,range(1,N[s-1]+1)))
+    st=a;L=len(k)/100
     for x in range(2,N[s-1]+1):
-        g=t[x][0] if x in t else None;c=(-1,0)
-        if V[x-1] is not None and g is not None:
-            v=V[x-1];tp=np.percentile(v,90);on=np.where(v>tp-25)[0];p=np.clip(v[on[0]:on[0]+600]-tp,-45,None);c=corr(E,p,int(g*100)-400,int(g*100)+400)
-        ok=c[0]>.85;at=c[1]/100 if ok else g
-        # creux de silence juste avant la voix ; sans confirmation, autour du repère publié
+        g=t[x][0] if x in t else None;c=(-1,0);pv=V[x-2];dur=5.
+        if pv is not None:
+            on=np.where(pv>np.percentile(pv,90)-25)[0];dur=(on[-1]-on[0]+1)/100+.4
+        chain=st+dur
+        if V[x-1] is not None:
+            v=V[x-1];tp=np.percentile(v,90);on=np.where(v>tp-25)[0];p=np.clip(v[on[0]:on[0]+600]-tp,-45,None)
+            for q in ([g] if g is not None else [])+[chain]:
+                if q>L:continue
+                c2=corr(E,p,int(q*100)-400,int(q*100)+400)
+                if c2[0]>c[0]+.03 and c2[1]/100>st+.5:c=c2
+        ok=c[0]>.85;at=c[1]/100 if ok else (g if g is not None and st+.5<g<L-1 and abs(g-chain)<20 else chain)
+        at=min(at,L-.5)
         i0,i1=(int(at*100)-45,int(at*100)+1) if ok else (int(at*100)-80,int(at*100)+80)
-        i0=max(int(m[-1]*100)+20,i0);z=k[i0:max(i1,i0+1)];n=round((i0+int(z.argmin()))/100,2)
+        i0=min(max(int(m[-1]*100)+20,i0),len(k)-2);z=k[i0:max(min(i1,len(k)),i0+1)];n=round((i0+int(z.argmin()))/100,2);st=max(at,n)
         rows.append([s,x,g,round(c[0],3),n,ok,round(float(top-z.min()),1)]);m.append(n)
+    if t and max(v[1] for v in t.values())>L+3:print('RAPPORT sourate',s,'repères jusqu\'à',max(v[1] for v in t.values()),'fichier',round(L,1),flush=True)
     f=1152/next(iter(rates))[0]
     return s,dict(marks=m,pos=pos,last=last,rates=rates,skipped=sk,first=a,stop=b,level=lev,size=len(d),f=f,missing=[x for x in range(1,N[s-1]+1) if x not in t]),rows
 def run_qatami():
@@ -70,7 +79,7 @@ def run_qatami():
     json.dump(dict(base='https://cdn.mp3quran.net/audio/nasser-qatami/r1/',level=round(float(np.median([o['level'] for o in D.values()])),2),hizbs=out),open('sortie/qatami.json','w'),separators=(',',':'),default=float)
     json.dump(log,open('sortie/controle_qatami.json','w'),default=float)
     print('RAPPORT sans repère',{s:o['missing'] for s,o in D.items() if o['missing']},'octets hors trames',sorted(((o['skipped'],s) for s,o in D.items()),reverse=True)[:5])
-    ok=[r for r in log if r[5]];sh=[abs(r[4]-r[2]) for r in log if r[2] is not None]
+    ok=[r for r in log if r[5]];sh=[abs(r[4]-r[2]) for r in log if r[2] is not None];print('RAPPORT non confirmées',[(r[0],r[1],r[2],r[3],r[4]) for r in log if not r[5]][:60])
     print('RAPPORT ayas',len(log),'confirmées',len(ok),'écart repère p50/95/99/max',np.percentile(sh,[50,95,99,100]).round(2),'creux p1/p5/p50',np.percentile([r[6] for r in log],[1,5,50]))
     st={(h['parts'][0]['s'],h['parts'][0]['a']) for h in Q['hizbs']}
     for r in log:
@@ -87,7 +96,9 @@ def media(job):
     key,url,times=job
     try:d=get(url)
     except Exception as x:return key,dict(err=repr(x)[:80])
-    pos,last,rates,sk=frames(d);r=max(rates,key=rates.get);f=1152/r[0] if r[0]>=32000 else 576/r[0];a,b,l=voice(d)
+    pos,last,rates,sk=frames(d)
+    if not rates:return key,dict(err='pas de trames '+d[:24].hex()+' %d'%len(d))
+    r=max(rates,key=rates.get);f=1152/r[0] if r[0]>=32000 else 576/r[0];a,b,l=voice(d)
     o=dict(size=len(d),sr=r[0],ch=r[2],br=r[1],cbr=len(rates)==1,a=pos[0],b=last,n=len(pos),f=f,start=round(a,2),end=round(min(b,len(pos)*f),2),level=round(l,2),sk=sk)
     if not o['cbr']:o['rates']={str(k):v for k,v in rates.items()};o['toc']=[pos[int(i/f)] for i in range(0,int(len(pos)*f),5)]
     return key,o
