@@ -29,7 +29,7 @@ for k,v in m.items():
     o=dict(size=v['size'],start=v['start'],end=v['end'],level=v['level'])
     if v.get('mp4'):o['dur']=v['dur'];kinds['m4a']+=1
     elif v['cbr']:
-        fr=144000*v['br']/v['sr'];rate=v['br']*125;o.update(a=v['a']+round(fr),b=v['b'],rate=float(rate));o['dur']=round((v['b']-v['a'])/rate,2);kinds['cbr']+=1
+        fr=144000*v['br']/v['sr'];rate=(v['b']-v['a'])/(v['n']*v['f']);o.update(a=v['a']+round(fr),b=v['b'],rate=round(rate,3));o['dur']=round((v['b']-v['a'])/rate,2);kinds['cbr']+=1
     else:
         o.update(a=v['a'],b=v['b'],toc=v['toc'],times=[round(int(i/v['f'])*v['f'],4) for i in range(0,int(v['n']*v['f']),5)][:len(v['toc'])],dur=round(v['n']*v['f'],2));kinds['vbr']+=1
     out[k]=o

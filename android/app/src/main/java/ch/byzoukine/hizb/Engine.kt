@@ -61,6 +61,8 @@ object Engine : Player.Listener {
     var onChange: (() -> Unit)? = null
 
     private var gen = 0
+    /** Change à chaque nouveau hizb chargé. */
+    val reading get() = now?.gen ?: 0
     private var now: Loaded? = null
     private var next: Loaded? = null
     private var ticker: Job? = null
@@ -194,6 +196,7 @@ object Engine : Player.Listener {
         exo.prepare()
         play()
         save(true)
+        onChange?.invoke()
         return true
     }
     private fun adopt(l: Loaded, tourMode: Boolean) {
@@ -332,7 +335,9 @@ object Engine : Player.Listener {
 
     override fun onEvents(player: Player, events: Player.Events) {
         val on = exo.playWhenReady && hizb != null && exo.playbackState != Player.STATE_ENDED && (exo.playbackState != Player.STATE_IDLE || broken)
-        buffering = on && (exo.playbackState == Player.STATE_BUFFERING || broken)
+        val wait = on && (exo.playbackState == Player.STATE_BUFFERING || broken); val changed = wait != buffering
+        buffering = wait
+        if (changed && on == playing) onChange?.invoke()
         if (on != playing) {
             playing = on
             if (on) startTicker() else { ticker?.cancel(); readTime(); persistStats(); save(true) }

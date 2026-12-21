@@ -14,7 +14,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.media3.common.ForwardingSimpleBasePlayer
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -24,7 +27,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
-import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.*
@@ -33,24 +35,21 @@ import kotlinx.coroutines.flow.collectLatest
 fun openApp(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
 /** Montre un hizb entier comme une seule piste à l'écran verrouillé, même s'il est fait de plusieurs morceaux. */
-class HizbPlayer : ForwardingSimpleBasePlayer(Engine.exo) {
+class HizbPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
+    private val commands = Player.Commands.Builder().addAll(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA, Player.COMMAND_GET_AUDIO_ATTRIBUTES).build()
+    private val sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     fun refresh() = invalidateState()
     override fun getState(): State {
-        val s = super.getState()
-        val commands = s.availableCommands.buildUpon().removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS,
-            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_MEDIA_ITEM,
-            Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE, Player.COMMAND_SET_SPEED_AND_PITCH)
-            .addAll(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD).build()
-        val h = Engine.hizb
-        if (h == null || s.playlist.isEmpty()) return s.buildUpon().setAvailableCommands(commands).build()
+        val b = State.Builder().setAvailableCommands(commands).setAudioAttributes(sound).setSeekBackIncrementMs(15_000).setSeekForwardIncrementMs(15_000)
+        val h = Engine.hizb ?: return b.setPlaybackState(Player.STATE_IDLE).build()
         val surah = Engine.surah
         val meta = MediaMetadata.Builder().setTitle("الحزب $h، ${surah.ar}").setArtist(Library.selected.name).setAlbumTitle("الحزب")
             .setArtworkData(Art.cover(h, surah), MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
-        val item = MediaItemData.Builder("hizb").setMediaItem(MediaItem.Builder().setMediaId("hizb-$h").setMediaMetadata(meta).build())
+        val item = MediaItemData.Builder("hizb-${Engine.reading}").setMediaItem(MediaItem.Builder().setMediaId("hizb-$h").setMediaMetadata(meta).build())
             .setMediaMetadata(meta).setDurationUs((Engine.duration * 1e6).toLong()).setIsSeekable(true).build()
-        return s.buildUpon().setAvailableCommands(commands).setPlaylist(ImmutableList.of(item)).setCurrentMediaItemIndex(0)
-            .setContentPositionMs { Engine.livePosition() }.setContentBufferedPositionMs { Engine.livePosition() }.setTotalBufferedDurationMs { 0L }
-            .clearPositionDiscontinuity().build()
+        return b.setPlaybackState(if (Engine.buffering) Player.STATE_BUFFERING else Player.STATE_READY).setPlayWhenReady(Engine.exo.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaylist(listOf(item)).setCurrentMediaItemIndex(0).setContentPositionMs { Engine.livePosition() }.build()
     }
     override fun handleSetPlayWhenReady(play: Boolean): ListenableFuture<*> {
         if (!play) Engine.pause() else if (Engine.hizb != null) Engine.play() else Engine.resumeTour()
