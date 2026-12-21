@@ -100,7 +100,7 @@ class Essais {
     }
     @Test fun c1_telechargement_et_hors_ligne() {
         use("qatami", setOf(57, 60)); ui { Library.download(Library.hizbBatch(listOf(57), "essai")) }
-        Thread.sleep(1200); d.openNotification(); shot("08-notif-telechargement"); d.pressBack()
+        Thread.sleep(1200); d.executeShellCommand("cmd statusbar expand-notifications"); Thread.sleep(1500); shot("08-notif-telechargement"); d.executeShellCommand("cmd statusbar collapse")
         until("téléchargement", 240) { 57 in Library.hizbs && Library.progress == null }
         assertEquals(ui { Library.selected.cut(57).bytes }, Library.hizbFile(Library.selected, 57).length())
         net(false); try {
@@ -119,14 +119,14 @@ class Essais {
         ui { Library.message = null; Store.draw("dakheelDraw", true); Store.draw("haramDraw", true) }; say("reprise après coupure : bonne")
     }
     @Test fun c3_reprise_de_telechargement() {
-        use("dossari", setOf(12)); ui { Library.download(Library.hizbBatch(listOf(12), "essai")) }; until("début", 60) { (Library.progress?.part ?: 0f) > 0.05f }
+        use("dossari", setOf(12)); ui { Library.download(Library.hizbBatch(listOf(12), "essai")) }; val file = File(Library.hizbFile(Library.selected, 12).path + ".part"); val lim = System.currentTimeMillis() + 60_000; while (file.length() < 200_000 && System.currentTimeMillis() < lim) Thread.sleep(5)
         ui { Library.stopDownloads() }; Thread.sleep(800); val part = File(Library.hizbFile(Library.selected, 12).path + ".part").length(); assertTrue("rien gardé", part > 0)
         ui { Library.download(Library.hizbBatch(listOf(12), "essai")) }; until("fin", 240) { 12 in Library.hizbs }; assertEquals(ui { Library.selected.cut(12).bytes }, Library.hizbFile(Library.selected, 12).length())
         ui { Engine.open(12, plan = listOf(Piece(null, Quran.bounds(12).first, Quran.bounds(12).last)), tourMode = true) }; moving("fichier repris"); say("reprise de téléchargement : bonne")
     }
     @Test fun d1_ecran_eteint_et_commandes() {
         use("dossari", setOf(20, 21)); launch(); ui { Store.draw("dakheelDraw", false); Store.draw("haramDraw", false); Engine.resumeTour() }; moving("avant extinction")
-        d.openNotification(); Thread.sleep(1500); shot("10-notification"); val s = d.executeShellCommand("dumpsys media_session"); say(s.lines().filter { "ch.byzoukine" in it || "metadata" in it || "state=PlaybackState" in it }.take(6).joinToString(" | ")); d.pressBack()
+        d.executeShellCommand("cmd statusbar expand-notifications"); Thread.sleep(2500); shot("10-notification"); assertTrue("notification de lecture absente", "ch.byzoukine.hizb" in d.executeShellCommand("dumpsys notification --noredact")); val s = d.executeShellCommand("dumpsys media_session"); say(s.lines().filter { "ch.byzoukine" in it || "metadata" in it || "state=PlaybackState" in it }.take(6).joinToString(" | ")); d.executeShellCommand("cmd statusbar collapse")
         assertTrue("session absente", "ch.byzoukine.hizb" in s); d.pressHome(); d.sleep(); val a = ui { Engine.time }; Thread.sleep(40_000); val b = ui { Engine.time }; assertTrue("écran éteint : $a → $b", b - a in 36.0..46.0)
         ui { Engine.seek(Engine.duration - 6) }; until("hizb suivant écran éteint", 40) { Engine.hizb == 21 }; moving("écran éteint, hizb 21")
         d.wakeUp(); Thread.sleep(1500); shot("11-verrouillage"); d.executeShellCommand("wm dismiss-keyguard")

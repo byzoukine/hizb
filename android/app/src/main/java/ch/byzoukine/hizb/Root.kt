@@ -49,6 +49,11 @@ object Nav {
 @Composable private fun Home() {
     var tab by rememberSaveableTab(); val t = LocalTheme.current; val list = rememberLazyListState()
     BackHandler(tab != Tab.KHATMA) { tab = Tab.KHATMA }
+    // Une seule fois : sans cette autorisation, la progression des téléchargements ne s'affiche pas.
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    val c = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { if (android.os.Build.VERSION.SDK_INT >= 33 && !Store.p.getBoolean("asked", false)) { Store.p.edit().putBoolean("asked", true).apply()
+        if (c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) ask.launch("android.permission.POST_NOTIFICATIONS") } }
     val h = Engine.hizb; var before by remember { mutableStateOf(h) }
     LaunchedEffect(h) { if (before == null && h != null) Nav.open(Page.Player); if (h == null) Nav.stack.remove(Page.Player); before = h }
     Box(Modifier.fillMaxSize()) {
@@ -256,7 +261,7 @@ private fun geometrySize(w: Float, h: Float) = androidx.compose.ui.geometry.Size
                     val r = Catalog.reciters.firstOrNull { it.id == reciter } ?: Catalog.reciters[0]
                     T("كيف تستمع؟", 36f, font = Ruqaa); T("يمكنك الجمع بينهما: ما تنزّله يعمل دون اتصال، والباقي يُسمع عبر الإنترنت.", color = t.mut)
                     Option("عبر الإنترنت", "تبدأ الآن دون تنزيل أي شيء. يلزم اتصال أثناء الاستماع.", !keep) { keep = false }
-                    Option("تنزيل محفوظي", "${chosen.size} حزبًا، ${megas(chosen.sumOf { r.cut(it).bytes })}. يعمل بعدها دون اتصال.", keep) { keep = true }
+                    Option("تنزيل محفوظي", "عدد الأحزاب: ${chosen.size}، ${megas(chosen.sumOf { r.cut(it).bytes })}. يعمل بعدها دون اتصال.", keep) { keep = true }
                 }
             }
         }
