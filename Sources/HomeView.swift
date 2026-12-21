@@ -19,7 +19,7 @@ struct HomeView: View {
                     downloadAllButton
                 }
                 .padding(.top, 22)
-                ForEach(1...60, id: \.self) { HizbRow(hizb: $0) }
+                ForEach(1...60, id: \.self) { HizbRow(hizb: $0).edgeFade() }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)

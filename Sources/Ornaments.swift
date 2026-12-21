@@ -254,7 +254,6 @@ struct CoverArt: View {
             Arch(inset: 0).fill(theme.bg.opacity(theme.light ? 0.5 : 0.55)).frame(width: 300, height: 349).offset(y: 34)
             Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.9), lineWidth: 3).frame(width: 300, height: 349).offset(y: 34)
             Arch(inset: 0, closed: false).stroke(theme.gold.opacity(0.35), lineWidth: 1.5).frame(width: 322, height: 375).offset(y: 34)
-            Ring(head: 0, lit: 0, color: theme.gold).frame(width: 232, height: 232).offset(y: 10)
             ZStack {
                 Star().fill(theme.surf)
                 Star().stroke(theme.gold, style: StrokeStyle(lineWidth: 4, lineJoin: .round))
@@ -294,5 +293,17 @@ struct Press: ButtonStyle {
             .opacity(configuration.isPressed ? 0.82 : 1)
             .brightness(configuration.isPressed ? -0.03 : 0)
             .animation(configuration.isPressed ? .easeOut(duration: 0.1) : .spring(duration: 0.32, bounce: 0.35), value: configuration.isPressed)
+            .sensoryFeedback(trigger: configuration.isPressed) { _, down in down ? .impact(flexibility: .soft, intensity: 0.45) : nil }
+    }
+}
+
+extension View {
+    /// Les lignes qui entrent ou sortent par le bord de l'écran s'estompent un peu.
+    func edgeFade() -> some View {
+        scrollTransition(.interactive, axis: .vertical) { content, phase in
+            content
+                .opacity(phase.isIdentity ? 1 : 0.35)
+                .scaleEffect(phase.isIdentity ? 1 : 0.97)
+        }
     }
 }

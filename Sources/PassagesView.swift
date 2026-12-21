@@ -62,18 +62,18 @@ struct PassagesView: View {
 
                 header("المجموعات").padding(.top, 28)
                 VStack(spacing: 0) {
-                    link(.haram, icon: "building.columns.fill", tile: theme.on, ink: theme.gold, title: Pack.haram.name,
+                    link(.haram, title: Pack.haram.name,
                          sub: library.packName == Pack.haram.name ? "جارٍ التنزيل" : "\(haveHaram) من \(totalHaram) سورة على الجهاز",
                          progress: library.packName == Pack.haram.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
                     if let set = Recordings.dakheel {
                         divider
-                        link(.dakheel, icon: "moon.stars.fill", tile: theme.gold, ink: theme.onb, title: set.name,
+                        link(.dakheel, title: set.name,
                              sub: "\(set.items.count - set.unsorted.count) مصنفة · \(set.unsorted.count) للتصنيف · \(library.recordings(in: set.name).count) منزّلة",
                              progress: library.packName == set.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
                     }
                     divider
                     let open = mine.filter { !$0.crossed.isEmpty && ($0.cuts?.count ?? 0) < $0.crossed.count }.count
-                    link(.mine, icon: "music.note", tile: theme.red, ink: theme.onb, title: "مقاطعي",
+                    link(.mine, title: "مقاطعي",
                          sub: "\(mine.count) مقطع" + (open > 0 ? " · \(open) يحتاج بدايات الأحزاب" : ""), progress: nil)
                 }
                 .card(theme)
@@ -91,7 +91,7 @@ struct PassagesView: View {
                 case .mine: MineView()
                 }
             }
-            .arabic(theme).presentationCornerRadius(28).presentationDragIndicator(.visible)
+            .arabic(theme).presentationCornerRadius(28).presentationDragIndicator(.visible).presentationBackground(theme.bg)
         }
         .onChange(of: library.pack == nil) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
     }
@@ -116,11 +116,9 @@ struct PassagesView: View {
             .sensoryFeedback(.selection, trigger: on.wrappedValue)
     }
 
-    private func link(_ c: Shelf, icon: String, tile: Color, ink: Color, title: String, sub: String, progress: Double?) -> some View {
+    private func link(_ c: Shelf, title: String, sub: String, progress: Double?) -> some View {
         Button { showing = c } label: {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
-                    .frame(width: 40, height: 40).background(tile, in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 4) {
                     texts(title, sub)
                     if let progress {
@@ -332,6 +330,7 @@ struct PassageList: View {
         }
         .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
         .frame(minHeight: 66)
+        .edgeFade()
     }
 
     private func listen(_ p: Passage) {
@@ -731,6 +730,7 @@ struct RecordingsView: View {
             }
             .frame(minHeight: 66)
             .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+            .edgeFade()
         }
     }
 
