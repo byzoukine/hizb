@@ -1,0 +1,44 @@
+name: Android
+on:
+  workflow_dispatch:
+    inputs:
+      essais: { description: "Tests sur émulateur", default: "oui" }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - name: Compiler
+        working-directory: android
+        run: |
+          set -o pipefail; mkdir -p ../sortie
+          gradle --no-daemon :app:assembleRelease ${{ inputs.essais == 'oui' && ':app:assembleDebug :app:assembleDebugAndroidTest' || '' }} 2>&1 | tee ../sortie/build.log
+          cp app/build/outputs/apk/release/app-release.apk ../sortie/Hizb.apk; cp $(ls -d $ANDROID_HOME/build-tools/35* | tail -1)/lib/apksigner.jar ../sortie/; ls -la ../sortie
+      - name: Émulateur
+        if: inputs.essais == 'oui'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: inputs.essais == 'oui'
+        continue-on-error: true
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash android/essais.sh
+      - name: Publier les résultats
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp -r sortie /tmp/r/ || true; cd /tmp/r; rm -f sortie/*.apk.idsig
+          git init -q -b android-essais; git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A; git commit -qm essais; git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" android-essais
