@@ -130,7 +130,7 @@ class Essais {
         assertTrue("session absente", "ch.byzoukine.hizb" in s); d.pressHome(); d.sleep(); val a = ui { Engine.time }; Thread.sleep(40_000); val b = ui { Engine.time }; assertTrue("écran éteint : $a → $b", b - a in 36.0..46.0)
         ui { Engine.seek(Engine.duration - 6) }; until("hizb suivant écran éteint", 40) { Engine.hizb == 21 }; moving("écran éteint, hizb 21")
         d.wakeUp(); Thread.sleep(1500); shot("11-verrouillage"); d.executeShellCommand("wm dismiss-keyguard")
-        d.executeShellCommand("cmd media_session dispatch pause"); until("pause des écouteurs", 10) { !Engine.playing }; d.executeShellCommand("cmd media_session dispatch play"); until("lecture des écouteurs", 15) { Engine.playing }
+        d.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE"); until("pause des écouteurs", 10) { !Engine.playing }; d.executeShellCommand("input keyevent KEYCODE_MEDIA_PLAY"); until("lecture des écouteurs", 15) { Engine.playing }
         ui { Engine.pause() }; Thread.sleep(500); c.sendBroadcast(Intent(c, ToggleReceiver::class.java)); until("widget : lecture", 15) { Engine.playing }; c.sendBroadcast(Intent(c, ToggleReceiver::class.java)); until("widget : pause", 10) { !Engine.playing }
         ui { Store.draw("dakheelDraw", true); Store.draw("haramDraw", true) }; say("écran éteint, écouteurs, widget : bon")
     }
