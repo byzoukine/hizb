@@ -19,8 +19,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.2"
+
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
         UIBackgroundModes: [audio]
@@ -51,8 +51,8 @@ targets:
       path: Generated/Widget-Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.2"
+
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
         NSExtension:

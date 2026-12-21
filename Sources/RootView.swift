@@ -100,7 +100,7 @@ struct RootView: View {
                 .background { if selected { Capsule().fill(theme.on).matchedGeometryEffect(id: "pill", in: menu) } }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.9))
         .accessibilityLabel(t.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -124,7 +124,7 @@ struct RootView: View {
             }
             .accessibilityLabel(player.isPlaying ? "إيقاف مؤقت" : "تشغيل")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
         .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
         .background(theme.surf, in: RoundedRectangle(cornerRadius: 22))
         .padding(.horizontal, 14)

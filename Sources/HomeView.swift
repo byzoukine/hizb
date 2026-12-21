@@ -47,7 +47,7 @@ struct HomeView: View {
             }
             .accessibilityLabel("المظهر")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
     }
 
     private var hero: some View {
@@ -123,7 +123,7 @@ struct ThemesView: View {
                                 Text(Theme.all[i].name).font(.ui(12, bold: i == index)).lineLimit(2)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(Press(scale: 0.97))
                         .accessibilityAddTraits(i == index ? .isSelected : [])
                     }
                 }

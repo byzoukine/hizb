@@ -54,7 +54,7 @@ struct PlayerView: View {
                 if !player.inTour { pill("الختمة من هنا", image: nil, on: false) { player.continueTourHere() } }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
         .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 12)
         .background(LinearGradient(colors: [theme.hi, theme.bg], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.62)).ignoresSafeArea())
         .alert("الحزب", isPresented: Binding(get: { library.message != nil },

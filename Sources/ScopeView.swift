@@ -30,7 +30,7 @@ struct ScopeView: View {
     }
 
     private func quick(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain)
+        Button(title, action: action).buttonStyle(Press(scale: 0.97))
             .padding(.horizontal, 18).frame(minHeight: 44)
             .overlay(Capsule().stroke(theme.off, lineWidth: 1))
     }
@@ -62,7 +62,7 @@ struct SheetTitle: View {
             Text(text).font(.ruqaa(30))
             Spacer()
             Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44) }
-                .buttonStyle(.plain).accessibilityLabel("إغلاق")
+                .buttonStyle(Press(scale: 0.97)).accessibilityLabel("إغلاق")
         }
     }
 }
@@ -77,6 +77,6 @@ struct WideButton: View {
             Text(title).font(.ui(17, bold: true)).foregroundStyle(theme.onb)
                 .frame(maxWidth: .infinity, minHeight: 54).background(theme.button, in: Capsule())
         }
-        .buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.4 : 1)
+        .buttonStyle(Press(scale: 0.97)).disabled(disabled).opacity(disabled ? 0.4 : 1)
     }
 }

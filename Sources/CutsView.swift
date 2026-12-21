@@ -43,7 +43,7 @@ struct CutsView: View {
             .frame(minHeight: 72).contentShape(Rectangle())
             .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
         .accessibilityIdentifier("bidaya-\(h)")
     }
 }
@@ -129,7 +129,7 @@ private struct InstantView: View {
                         Button("إزالة هذه اللحظة") { save(nil) }.foregroundStyle(theme.red).frame(minHeight: 44)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 .padding(20)
             }
         }

@@ -2,53 +2,286 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Les enregistrements ajoutés, tirés au sort avec la récitation pendant la lecture.
+/// Ce qui entre dans le tirage, et les trois collections de tilawat.
 struct PassagesView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @Environment(\.theme) private var theme
     @State private var adding = false
-    @State private var toDelete: Passage?
-    @State private var cutting: Passage?
-    @State private var preview: AVAudioPlayer?
-    @State private var previewID: String?
-    @State private var opened: Set<String> = []
-    @State private var groupToDelete: String?
-    @State private var choosingRecordings = false
+    @State private var showing: Shelf?
     @AppStorage("dakheelDraw") private var dakheelDraw = true
+    @AppStorage("haramDraw") private var haramDraw = true
+    @AppStorage("mineDraw") private var mineDraw = true
+
+    enum Shelf: String, Identifiable { case haram, dakheel, mine; var id: String { rawValue } }
 
     var body: some View {
+        let haveHaram = library.surahs(in: Pack.haram.name).count, totalHaram = Pack.haram.surahs.count
+        let mine = library.passages.filter { Mine.contains($0) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("تعديل").font(.ruqaa(38))
-                Text("حين تصل إلى آيات أحد هذه المقاطع، يختار التطبيق عشوائيًا بين التلاوة الأصلية ومقاطعك لنفس الآيات.")
-                    .foregroundStyle(theme.mut)
-                packCard(Pack.haram)
-                if let set = Recordings.dakheel { recordingsCard(set) }
-                ForEach(groups, id: \.self) { folder($0) }
-                ForEach(library.passages.filter { $0.group == nil }) { row($0).transition(.opacity.combined(with: .offset(y: 12))) }
-                WideButton(title: "إضافة مقطع") { stopPreview(); adding = true }.padding(.top, 10)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("التلاوات").font(.ruqaa(38))
+                    Spacer()
+                    Button { adding = true } label: {
+                        Image(systemName: "plus").font(.system(size: 20, weight: .bold)).foregroundStyle(theme.onb)
+                            .frame(width: 46, height: 46).background(theme.gold, in: Circle())
+                    }
+                    .buttonStyle(Press())
+                    .accessibilityLabel("إضافة مقطع")
+                }
+                Text("عندما تجد للآيات نفسها أكثر من تلاوة، يختار التطبيق واحدة منها عشوائيًا.")
+                    .font(.ui(14)).foregroundStyle(theme.mut).padding(.bottom, 22)
+
+                header("تدخل في القرعة")
+                VStack(spacing: 0) {
+                    HStack {
+                        texts("الترتيل الأساسي", "التلاوة التي اخترتها للختمة")
+                        Spacer()
+                        Text("دائمًا").font(.ui(13)).foregroundStyle(theme.mut)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 62)
+                    if let set = Recordings.dakheel {
+                        divider
+                        toggle("جامع الدخيل", "\(set.items.count - set.unsorted.count) تلاوة في الصلاة", $dakheelDraw)
+                    }
+                    divider
+                    toggle("مقاطعي", "\(mine.count) مقطع", $mineDraw)
+                    divider
+                    toggle(Pack.haram.name, "\(haveHaram) من \(totalHaram) سورة على الجهاز", $haramDraw)
+                }
+                .card(theme)
+                if dakheelDraw && Recordings.dakheel != nil {
+                    Label(library.online ? "متصل: تلاوات الدخيل غير المنزّلة تُجلب قبل تشغيلها ببضع ثوانٍ." : "غير متصل: تدخل القرعة تلاوات الدخيل الموجودة على الجهاز فقط.",
+                          systemImage: library.online ? "wifi" : "wifi.slash")
+                        .font(.ui(13)).foregroundStyle(theme.mut)
+                        .padding(.horizontal, 8).padding(.top, 10)
+                        .animation(.smooth, value: library.online)
+                        .transition(.opacity)
+                }
+
+                header("المجموعات").padding(.top, 28)
+                VStack(spacing: 0) {
+                    link(.haram, icon: "building.columns.fill", tile: theme.on, ink: theme.gold, title: Pack.haram.name,
+                         sub: library.packName == Pack.haram.name ? "جارٍ التنزيل" : "\(haveHaram) من \(totalHaram) سورة على الجهاز",
+                         progress: library.packName == Pack.haram.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
+                    if let set = Recordings.dakheel {
+                        divider
+                        link(.dakheel, icon: "moon.stars.fill", tile: theme.gold, ink: theme.onb, title: set.name,
+                             sub: "\(set.items.count - set.unsorted.count) مصنفة · \(set.unsorted.count) للتصنيف · \(library.recordings(in: set.name).count) منزّلة",
+                             progress: library.packName == set.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
+                    }
+                    divider
+                    let open = mine.filter { !$0.crossed.isEmpty && ($0.cuts?.count ?? 0) < $0.crossed.count }.count
+                    link(.mine, icon: "music.note", tile: theme.red, ink: theme.onb, title: "مقاطعي",
+                         sub: "\(mine.count) مقطع" + (open > 0 ? " · \(open) يحتاج بدايات الأحزاب" : ""), progress: nil)
+                }
+                .card(theme)
+            }
+            .padding(20)
+            .animation(.snappy(duration: 0.35), value: dakheelDraw)
+        }
+        .scrollIndicators(.hidden)
+        .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
+        .sheet(item: $showing) { c in
+            Group {
+                switch c {
+                case .haram: HaramView()
+                case .dakheel: if let set = Recordings.dakheel { RecordingsView(set: set) }
+                case .mine: MineView()
+                }
+            }
+            .arabic(theme).presentationCornerRadius(28).presentationDragIndicator(.visible)
+        }
+        .onChange(of: library.pack == nil) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
+    }
+
+    private var divider: some View { theme.line.frame(height: 1).padding(.leading, 16) }
+
+    private func header(_ t: String) -> some View {
+        Text(t).font(.ruqaa(24)).padding(.bottom, 10).padding(.horizontal, 4)
+    }
+
+    private func texts(_ title: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.ui(16, bold: true))
+            Text(sub).font(.ui(13)).foregroundStyle(theme.mut).contentTransition(.numericText())
+        }
+    }
+
+    private func toggle(_ title: String, _ sub: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on.animation(.snappy(duration: 0.3))) { texts(title, sub) }
+            .tint(theme.gold)
+            .padding(.horizontal, 16).frame(minHeight: 62)
+            .sensoryFeedback(.selection, trigger: on.wrappedValue)
+    }
+
+    private func link(_ c: Shelf, icon: String, tile: Color, ink: Color, title: String, sub: String, progress: Double?) -> some View {
+        Button { showing = c } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
+                    .frame(width: 40, height: 40).background(tile, in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 4) {
+                    texts(title, sub)
+                    if let progress {
+                        ProgressView(value: progress).tint(theme.gold).animation(.smooth, value: progress)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.mut)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 70).contentShape(Rectangle())
+        }
+        .buttonStyle(Press(scale: 0.98))
+    }
+}
+
+/// Morceaux de l'utilisateur : ni le Haram, ni le Dakheel.
+enum Mine {
+    static func contains(_ p: Passage) -> Bool {
+        p.group != Pack.haram.name && (Recordings.dakheel.map { p.group != $0.name } ?? true)
+    }
+}
+
+extension View {
+    /// Carte des listes : fond de surface, bord fin.
+    func card(_ theme: Theme) -> some View {
+        background(theme.surf, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// Le mushaf du Haram : téléchargement, puis ses sourates.
+struct HaramView: View {
+    @EnvironmentObject var library: Library
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let pack = Pack.haram
+        let have = library.surahs(in: pack.name).count, total = pack.surahs.count
+        let items = library.passages.filter { $0.group == pack.name }.sorted { $0.from < $1.from }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                SheetTitle(text: pack.name)
+                Text(pack.detail + "، \(total) سورة، نحو 1.5 غيغابايت.").font(.ui(14)).foregroundStyle(theme.mut)
+                if let p = library.pack, library.packName == pack.name {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("السورة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
+                            .contentTransition(.numericText()).animation(.smooth, value: p.done)
+                        ProgressView(value: (Double(p.done) + p.current) / Double(max(p.total, 1))).tint(theme.gold)
+                        Text("اترك التطبيق مفتوحًا حتى ينتهي التنزيل.").font(.ui(13)).foregroundStyle(theme.mut)
+                        Button("إيقاف") { library.stopPack() }.font(.ui(15, bold: true)).foregroundStyle(theme.red).frame(minHeight: 44)
+                    }
+                    .padding(16).card(theme)
+                } else if have < total {
+                    WideButton(title: have == 0 ? "تنزيل السور كلها" : "متابعة التنزيل (\(have) من \(total))") { library.downloadPack(pack) }
+                        .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
+                    Text("يُفضّل اتصال Wi-Fi.").font(.ui(13)).foregroundStyle(theme.mut)
+                } else {
+                    Label("كل السور على الجهاز", systemImage: "checkmark.circle.fill").font(.ui(15, bold: true)).foregroundStyle(theme.gold)
+                }
+                if !items.isEmpty {
+                    let marked = items.filter { !$0.crossed.isEmpty }
+                    let done = marked.filter { ($0.cuts?.count ?? 0) == $0.crossed.count }.count
+                    if !marked.isEmpty {
+                        Text("بدايات الأحزاب مكتملة في \(done) من \(marked.count)").font(.ui(13)).foregroundStyle(theme.mut).padding(.top, 6)
+                    }
+                    PassageList(items: items)
+                }
+            }
+            .padding(20)
+            .animation(.smooth(duration: 0.3), value: library.pack == nil)
+        }
+        .scrollIndicators(.hidden)
+        .background(theme.bg.ignoresSafeArea())
+    }
+}
+
+/// Les morceaux ajoutés par l'utilisateur, seuls ou en dossiers.
+struct MineView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    @Environment(\.theme) private var theme
+    @State private var adding = false
+    @State private var groupToDelete: String?
+
+    var body: some View {
+        let mine = library.passages.filter { Mine.contains($0) }
+        let loose = mine.filter { $0.group == nil }
+        var groups: [String] = []
+        for p in mine { if let g = p.group, !groups.contains(g) { groups.append(g) } }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("مقاطعي").font(.ruqaa(30))
+                    Spacer()
+                    Button { adding = true } label: {
+                        Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.onb)
+                            .frame(width: 44, height: 44).background(theme.gold, in: Circle())
+                    }
+                    .buttonStyle(Press()).accessibilityLabel("إضافة مقطع")
+                }
+                Text("ملفات MP3 أضفتها بنفسك. اضغط زر التشغيل للاستماع.").font(.ui(14)).foregroundStyle(theme.mut)
+                if mine.isEmpty {
+                    WideButton(title: "إضافة مقطع") { adding = true }.padding(.top, 8)
+                }
+                if !loose.isEmpty { PassageList(items: loose) }
+                ForEach(groups, id: \.self) { g in
+                    HStack {
+                        Label(g, systemImage: "folder.fill").font(.ui(16, bold: true)).foregroundStyle(theme.ink)
+                        Spacer()
+                        Menu {
+                            Button(role: .destructive) { groupToDelete = g } label: { Label("حذف المجلد", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(theme.mut).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .accessibilityLabel("خيارات المجلد")
+                    }
+                    .padding(.top, 8)
+                    PassageList(items: mine.filter { $0.group == g }.sorted { $0.from < $1.from })
+                }
+                if mine.contains(where: { !$0.crossed.isEmpty }) {
+                    Text("المقطع الذي يمر من حزب إلى آخر يحتاج بداية كل حزب، ليُقطع في المكان الصحيح.")
+                        .font(.ui(13)).foregroundStyle(theme.mut)
+                }
             }
             .padding(20)
             .animation(.snappy(duration: 0.35), value: library.passages)
         }
         .scrollIndicators(.hidden)
+        .background(theme.bg.ignoresSafeArea())
         .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
-        .sheet(item: $cutting) { CutsView(id: $0.id).arabic(theme) }
-        .sheet(isPresented: $choosingRecordings) {
-            if let set = Recordings.dakheel { RecordingsView(set: set).arabic(theme).presentationCornerRadius(28) }
-        }
-        .onDisappear { stopPreview() }
-        .onChange(of: library.pack == nil) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
         .alert("حذف المجلد كله؟", isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }), presenting: groupToDelete) { g in
             Button("حذف", role: .destructive) {
-                stopPreview()
                 let ids = Set(library.passages.filter { $0.group == g }.map(\.id))
                 if player.spans.contains(where: { $0.piece.passage.map(ids.contains) == true }) { player.stop() }
                 library.deleteGroup(g)
             }
             Button("إلغاء", role: .cancel) {}
         } message: { g in Text("ستُحذف كل مقاطع «\(g)» وبدايات الأحزاب التي حددتها فيها.") }
+    }
+}
+
+/// Liste de morceaux dans une carte : écoute, bornes des hizbs, suppression.
+struct PassageList: View {
+    let items: [Passage]
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    @Environment(\.theme) private var theme
+    @State private var toDelete: Passage?
+    @State private var cutting: Passage?
+    @State private var preview: AVAudioPlayer?
+    @State private var previewID: String?
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(items) { p in
+                row(p)
+                if p.id != items.last?.id { theme.line.frame(height: 1).padding(.leading, 16) }
+            }
+        }
+        .card(theme)
+        .sheet(item: $cutting) { CutsView(id: $0.id).arabic(theme) }
+        .onDisappear { stopPreview() }
         .alert("حذف المقطع؟", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), presenting: toDelete) { p in
             Button("حذف", role: .destructive) {
                 stopPreview()
@@ -59,143 +292,46 @@ struct PassagesView: View {
         } message: { Text($0.name) }
     }
 
-    /// Dossiers, dans l'ordre où ils apparaissent.
-    private var groups: [String] {
-        var out: [String] = []
-        for p in library.passages { if let g = p.group, !out.contains(g) { out.append(g) } }
-        return out
-    }
-
-    private func packCard(_ pack: Pack) -> some View {
-        let have = library.surahs(in: pack.name).count, total = pack.surahs.count
-        return Group {
-            if have < total {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(pack.name).font(.ui(18, bold: true))
-                    Text(pack.detail + "، \(total) سورة، نحو 1.5 غيغابايت. يُفضّل اتصال Wi-Fi.").font(.ui(14)).foregroundStyle(theme.mut)
-                    if let p = library.pack, library.packName == pack.name {
-                        Text("السورة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
-                        ProgressView(value: (Double(p.done) + p.current) / Double(p.total)).tint(theme.gold)
-                        Text("اترك التطبيق مفتوحًا حتى ينتهي التنزيل.").font(.ui(13)).foregroundStyle(theme.mut)
-                        Button("إيقاف") { library.stopPack() }.foregroundStyle(theme.red).frame(minHeight: 44)
-                    } else {
-                        WideButton(title: have == 0 ? "تنزيل السور كلها" : "متابعة التنزيل (\(have) من \(total))") { library.downloadPack(pack) }
-                            .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
-                    }
-                }
-                .padding(16)
-                .background(theme.surf, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.line, lineWidth: 1))
-            }
-        }
-    }
-
-    /// Tilawat en prière : téléchargées pour les hizbs de محفوظي, ou hizb par hizb.
-    private func recordingsCard(_ set: Recordings) -> some View {
-        let mine = set.touching(player.tour.scope), have = library.recordings(in: set.name)
-        let missing = mine.filter { !have.contains($0.u) }
-        let bytes = missing.reduce(0) { $0 + $1.sz }
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(set.name).font(.ui(18, bold: true))
-            Text(set.detail + "، \(set.items.count - set.unsorted.count) تلاوة معروفة الآيات، و\(set.unsorted.count) تصنّفها بنفسك.")
-                .font(.ui(14)).foregroundStyle(theme.mut)
-            Toggle(isOn: $dakheelDraw.animation(.smooth)) {
-                Text("إدخال تلاوات الدخيل في القرعة").font(.ui(15, bold: true))
-            }
-            .toggleStyle(CheckBox())
-            if dakheelDraw {
-            Label(library.online ? "متصل: كل التلاوات المصنفة تدخل القرعة دون تنزيل." : "غير متصل: تدخل القرعة التلاوات الموجودة على الجهاز فقط.",
-                  systemImage: library.online ? "wifi" : "wifi.slash")
-                .font(.ui(13, bold: true)).foregroundStyle(library.online ? theme.gold : theme.mut)
-                .animation(.smooth, value: library.online)
-            }
-            if let p = library.pack, library.packName == set.name {
-                Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
-                    .contentTransition(.numericText()).animation(.smooth, value: p.done)
-                ProgressView(value: (Double(p.done) + p.current) / Double(max(p.total, 1))).tint(theme.gold)
-                Text("اترك التطبيق مفتوحًا حتى ينتهي التنزيل.").font(.ui(13)).foregroundStyle(theme.mut)
-                Button("إيقاف") { library.stopPack() }.foregroundStyle(theme.red).frame(minHeight: 44)
-            } else {
-                if missing.isEmpty {
-                    Text(mine.isEmpty ? "لا توجد تلاوات لأحزاب محفوظي." : "كل تلاوات أحزاب محفوظي منزّلة (\(mine.count)).")
-                        .font(.ui(14, bold: true)).foregroundStyle(theme.gold)
-                } else {
-                    WideButton(title: "تنزيل تلاوات محفوظي (\(missing.count))") { library.downloadRecordings(missing, of: set) }
-                        .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
-                    Text("الحجم: \(megas(bytes)). يمكنك أيضًا التنزيل حزبًا حزبًا.").font(.ui(13)).foregroundStyle(theme.mut)
-                }
-                Button { choosingRecordings = true } label: {
-                    Text("اختيار حسب الحزب، أو تصنيف تلاوات").font(.ui(15, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(16)
-        .background(theme.surf, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.line, lineWidth: 1))
-    }
-
-    private func folder(_ g: String) -> some View {
-        let items = library.passages.filter { $0.group == g }.sorted { $0.from < $1.from }
-        let open = opened.contains(g), marked = items.filter { !$0.crossed.isEmpty }
-        let done = marked.filter { ($0.cuts?.count ?? 0) == $0.crossed.count }.count
-        return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Button {
-                    withAnimation(.snappy(duration: 0.3)) { if open { opened.remove(g) } else { opened.insert(g) } }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: open ? "folder.fill" : "folder").font(.title2).foregroundStyle(theme.gold)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(g).font(.ui(17, bold: true))
-                            Text("\(items.count) " + (g == Pack.haram.name ? "سورة" : "مقطع") + (marked.isEmpty ? "" : "، بدايات الأحزاب مكتملة في \(done) من \(marked.count)"))
-                                .font(.ui(13)).foregroundStyle(theme.mut)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.down").rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.mut)
-                    }
-                    .frame(minHeight: 72).contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("dossier")
-                Menu {
-                    Button(role: .destructive) { groupToDelete = g } label: { Label("حذف المجلد", systemImage: "trash") }
-                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .accessibilityLabel("خيارات المجلد")
-            }
-            .buttonStyle(.plain)
-            .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
-            if open {
-                LazyVStack(spacing: 0) { ForEach(items) { row($0).padding(.leading, 18) } }
-                    .transition(.opacity)
-            }
-        }
-    }
-
     private func row(_ p: Passage) -> some View {
         let first = Quran.hizb(of: p.from), last = Quran.hizb(of: p.to)
-        return HStack(spacing: 4) {
+        let playing = previewID == p.id
+        return HStack(spacing: 12) {
+            Button { listen(p) } label: {
+                Image(systemName: playing ? "stop.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(playing ? theme.onb : theme.gold)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 40, height: 40).background(playing ? theme.gold : theme.on, in: Circle())
+                    .frame(width: 46, height: 46)
+            }
+            .buttonStyle(Press())
+            .accessibilityLabel(playing ? "إيقاف" : "استماع")
             VStack(alignment: .leading, spacing: 2) {
-                Text(p.name).font(.ui(16, bold: true))
-                Text("\(Quran.text(p.from, p.to))، الحزب \(first)" + (last > first ? "–\(last)" : "")).font(.ui(13)).foregroundStyle(theme.mut)
+                Text(p.name).font(.ui(15, bold: true)).lineLimit(2)
+                Text("\(Quran.text(p.from, p.to)) · الحزب \(first)" + (last > first ? "–\(last)" : "")).font(.ui(13)).foregroundStyle(theme.mut)
                 if !p.crossed.isEmpty {
+                    let n = p.cuts?.count ?? 0
                     Button { stopPreview(); cutting = p } label: {
-                        Text("بدايات الأحزاب: \(p.cuts?.count ?? 0) من \(p.crossed.count)")
-                            .font(.ui(14, bold: true)).foregroundStyle(theme.gold).frame(minHeight: 44).contentShape(Rectangle())
+                        Text(n == p.crossed.count ? "بدايات الأحزاب محددة" : "حدّد بدايات الأحزاب (\(n) من \(p.crossed.count))")
+                            .font(.ui(13, bold: true)).foregroundStyle(n == p.crossed.count ? theme.gold : theme.red)
+                            .frame(minHeight: 32).contentShape(Rectangle())
                     }
+                    .buttonStyle(Press(scale: 0.97))
                     .accessibilityIdentifier("bidayat")
                 }
             }
-            Spacer(minLength: 8)
-            Button { listen(p) } label: {
-                Image(systemName: previewID == p.id ? "stop.fill" : "play.fill").frame(width: 46, height: 46)
+            Spacer(minLength: 4)
+            Menu {
+                if !p.crossed.isEmpty {
+                    Button { stopPreview(); cutting = p } label: { Label("بدايات الأحزاب", systemImage: "scissors") }
+                }
+                Button(role: .destructive) { toDelete = p } label: { Label("حذف", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").foregroundStyle(theme.mut).frame(width: 40, height: 46).contentShape(Rectangle())
             }
-            .accessibilityLabel(previewID == p.id ? "إيقاف" : "استماع")
-            Button { toDelete = p } label: { Image(systemName: "trash").frame(width: 46, height: 46) }
-                .accessibilityLabel("حذف")
+            .accessibilityLabel("خيارات المقطع")
         }
-        .buttonStyle(.plain)
-        .frame(minHeight: 72)
-        .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
+        .frame(minHeight: 66)
     }
 
     private func listen(_ p: Passage) {
@@ -206,13 +342,13 @@ struct PassagesView: View {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         preview = try? AVAudioPlayer(contentsOf: library.url(of: p))
         preview?.currentTime = p.start
-        if preview?.play() == true { previewID = p.id }
+        if preview?.play() == true { withAnimation(.snappy(duration: 0.25)) { previewID = p.id } }
     }
 
     private func stopPreview() {
         preview?.stop()
         preview = nil
-        previewID = nil
+        withAnimation(.snappy(duration: 0.25)) { previewID = nil }
     }
 }
 
@@ -264,7 +400,7 @@ struct AddPassageView: View {
                             .stroke(file == nil ? theme.off : theme.gold, style: StrokeStyle(lineWidth: 2, dash: file == nil ? [7] : [])))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("اسم المقطع").foregroundStyle(theme.mut)
@@ -328,7 +464,7 @@ struct AddPassageView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.off, lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
         .accessibilityLabel(Text(verbatim: label + (choice.end == 0 ? " من" : " إلى")))
         .accessibilityIdentifier("choix-\(choice.id)")
         .accessibilityValue(Text(verbatim: text))
@@ -455,7 +591,7 @@ private struct ChoiceView: View {
                     .frame(minHeight: 54).contentShape(Rectangle())
                     .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 .id(s.id)
                 .accessibilityIdentifier("surah-\(s.id)")
             }
@@ -473,7 +609,7 @@ private struct ChoiceView: View {
                         .background(n == current ? AnyShapeStyle(theme.button) : AnyShapeStyle(theme.surf), in: RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 .id(n)
                 .accessibilityIdentifier("ayah-\(n)")
             }
@@ -497,30 +633,68 @@ struct RecordingsView: View {
 
     var body: some View {
         let have = library.recordings(in: set.name)
+        let sorted = set.items.filter { !$0.runs.isEmpty }
+        let mine = set.touching(player.tour.scope), missing = mine.filter { !have.contains($0.u) }
+        let local = library.passages.filter { $0.group == set.name }.sorted { $0.from < $1.from }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 SheetTitle(text: set.name)
-                Picker("", selection: $mode.animation(.smooth(duration: 0.3))) {
-                    Text("حسب الحزب").tag(0)
-                    Text("غير مصنفة (\(set.unsorted.count))").tag(1)
+                Text(set.detail).font(.ui(13)).foregroundStyle(theme.mut).padding(.bottom, 14)
+                HStack(spacing: 10) {
+                    tile("\(sorted.count)", "مصنفة", theme.ink)
+                    tile("\(have.count)", "على الجهاز", theme.gold)
+                    tile(megas(sorted.reduce(0) { $0 + $1.sz }), "الحجم كله", theme.ink)
                 }
-                .pickerStyle(.segmented).padding(.bottom, 12)
+                .padding(.bottom, 14)
                 if let p = library.pack, library.packName == set.name {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("التلاوة \(min(p.done + 1, p.total)) من \(p.total)").font(.ui(15, bold: true))
+                            .contentTransition(.numericText()).animation(.smooth, value: p.done)
                         ProgressView(value: (Double(p.done) + p.current) / Double(max(p.total, 1))).tint(theme.gold)
-                        Button("إيقاف") { library.stopPack() }.foregroundStyle(theme.red).frame(minHeight: 44)
+                        Button("إيقاف") { library.stopPack() }.font(.ui(15, bold: true)).foregroundStyle(theme.red).frame(minHeight: 44)
                     }
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 12)
                     .transition(.opacity)
+                } else if !missing.isEmpty {
+                    WideButton(title: "تنزيل تلاوات محفوظي (\(missing.count)) · \(megas(missing.reduce(0) { $0 + $1.sz }))") {
+                        library.downloadRecordings(missing, of: set)
+                    }
+                    .disabled(library.pack != nil).opacity(library.pack != nil ? 0.5 : 1)
+                    .padding(.bottom, 14)
+                } else if !mine.isEmpty {
+                    Label("كل تلاوات أحزاب محفوظي منزّلة", systemImage: "checkmark.circle.fill")
+                        .font(.ui(14, bold: true)).foregroundStyle(theme.gold).padding(.bottom, 14)
                 }
-                if mode == 0 { byHizb(have) } else { unsorted(have) }
+                Picker("", selection: $mode.animation(.smooth(duration: 0.3))) {
+                    Text("حسب الحزب").tag(0)
+                    Text("المنزّلة (\(local.count))").tag(2)
+                    Text("للتصنيف (\(set.unsorted.count))").tag(1)
+                }
+                .pickerStyle(.segmented).padding(.bottom, 12)
+                switch mode {
+                case 0: byHizb(have)
+                case 2:
+                    if local.isEmpty {
+                        Text("لم تنزّل أي تلاوة بعد.").font(.ui(14)).foregroundStyle(theme.mut).padding(.vertical, 20)
+                    } else { PassageList(items: local) }
+                default: unsorted(have)
+                }
             }
             .padding(20)
             .animation(.smooth(duration: 0.3), value: library.pack == nil)
         }
+        .scrollIndicators(.hidden)
         .background(theme.bg.ignoresSafeArea())
         .sheet(item: $preset) { AddPassageView(preset: $0).arabic(theme) }
+    }
+
+    private func tile(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.ui(20, bold: true)).foregroundStyle(color).contentTransition(.numericText())
+            Text(label).font(.ui(12)).foregroundStyle(theme.mut)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .card(theme)
     }
 
     @ViewBuilder private func byHizb(_ have: Set<String>) -> some View {
@@ -578,7 +752,7 @@ struct RecordingsView: View {
                 }
                 .frame(minHeight: 54).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Press(scale: 0.97))
             .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
             if open {
                 ForEach(items) { r in
@@ -642,7 +816,7 @@ struct CheckBox: ToggleStyle {
             }
             .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press(scale: 0.97))
         .sensoryFeedback(.selection, trigger: configuration.isOn)
         .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }

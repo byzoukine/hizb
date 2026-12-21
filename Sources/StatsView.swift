@@ -83,7 +83,7 @@ struct StatsView: View {
                         .background { if on { Capsule().fill(theme.on) } }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -132,7 +132,7 @@ struct StatsView: View {
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Press(scale: 0.97))
                     .accessibilityLabel("\(bar.detail)، \(spoken(bar.seconds))")
                 }
             }
@@ -184,7 +184,7 @@ struct StatsView: View {
                     }
                     .aspectRatio(1, contentMode: .fit)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Press(scale: 0.97))
                 .accessibilityLabel("الحزب \(h)، مرات السماع \(n)")
             }
         }

@@ -287,9 +287,12 @@ struct RowPress: ButtonStyle {
 
 /// Le bouton s'enfonce légèrement sous le doigt.
 struct Press: ButtonStyle {
+    var scale: CGFloat = 0.95
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.93 : 1)
-            .animation(.spring(duration: 0.22), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .brightness(configuration.isPressed ? -0.03 : 0)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.1) : .spring(duration: 0.32, bounce: 0.35), value: configuration.isPressed)
     }
 }
