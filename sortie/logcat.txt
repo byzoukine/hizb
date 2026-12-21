@@ -1,0 +1,45 @@
+--------- beginning of main
+12-21 23:45:40.177  5518  5544 I Essai   : données : 114 sourates du Haram, 204 tilawat classées, 2005 à classer
+12-21 23:45:46.119  5518  5544 I Essai   : tirage : 1338 hizbs sur 1500 contiennent un enregistrement
+12-21 23:46:15.437  5518  5544 I Essai   : première ouverture : bon
+12-21 23:47:23.130  5518  5544 I Essai   : enchaînement en ligne : bon
+12-21 23:47:31.066  5518  5544 I Essai   : h:cbr192 h:1 : fin à 0.16 s près
+12-21 23:47:39.776  5518  5544 I Essai   : h:cbr192 h:35 : fin à 0.08 s près
+12-21 23:47:47.534  5518  5544 I Essai   : h:cbr127 h:15 : fin à 0.01 s près
+12-21 23:47:55.213  5518  5544 I Essai   : h:cbr127 h:81 : fin à 0.15 s près
+12-21 23:48:04.462  5518  5544 I Essai   : h:cbr128 h:42 : fin à 0.12 s près
+12-21 23:48:12.002  5518  5544 I Essai   : h:vbr h:49 : fin à 0.15 s près
+12-21 23:48:19.731  5518  5544 I Essai   : h:vbr h:59 : fin à 0.13 s près
+12-21 23:48:27.246  5518  5544 I Essai   : h:cbr160 h:62 : fin à 0.18 s près
+12-21 23:48:34.860  5518  5544 I Essai   : h:cbr160 h:90 : fin à 0.17 s près
+12-21 23:48:42.034  5518  5544 I Essai   : dkcbr127 dk:taraweeh-7:0 : fin à -0.01 s près
+12-21 23:48:49.593  5518  5544 I Essai   : dkcbr127 dk:prayers-2277:0 : fin à 0.19 s près
+12-21 23:48:56.705  5518  5544 I Essai   : dkcbr160 dk:prayers-4326:0 : fin à 0.16 s près
+12-21 23:49:04.360  5518  5544 I Essai   : dkcbr160 dk:prayers-4407:0 : fin à 0.13 s près
+12-21 23:49:12.045  5518  5544 I Essai   : dkvbr dk:prayers-3886:0 : fin à 0.16 s près
+12-21 23:49:14.383  5518  5544 I Essai   : dkvbr dk:taraweeh-140:0 : lecture et saut bons
+12-21 23:49:22.030  5518  5544 I Essai   : dkm4a dk:prayers-4237:0 : fin à 0.17 s près
+12-21 23:49:30.003  5518  5544 I Essai   : dkm4a dk:prayers-4002:0 : fin à 0.04 s près
+12-21 23:49:37.638  5518  5544 I Essai   : dkcbr191 dk:prayers-4117:0 : fin à 0.16 s près
+12-21 23:49:44.734  5518  5544 I Essai   : dkcbr191 dk:taraweeh-3129:0 : fin à -0.58 s près
+12-21 23:49:53.129  5518  5544 I Essai   : dkcbr319 dk:taraweeh-1891:0 : fin à 0.08 s près
+12-21 23:50:01.596  5518  5544 I Essai   : dkcbr319 dk:prayers-1186:0 : fin à 0.11 s près
+12-21 23:50:04.903  5518  5544 I Essai   : dkcbr224 dk:taraweeh-2513:0 : lecture et saut bons
+12-21 23:50:07.509  5518  5544 I Essai   : dkcbr224 dk:taraweeh-2568:0 : lecture et saut bons
+12-21 23:50:15.117  5518  5544 I Essai   : dkcbr192 dk:prayers-4381:0 : fin à 0.05 s près
+12-21 23:50:22.320  5518  5544 I Essai   : dkcbr192 dk:prayers-4373:0 : fin à 0.06 s près
+12-21 23:50:24.972  5518  5544 I Essai   : dkcbr128 dk:taraweeh-1372:0 : lecture et saut bons
+12-21 23:50:32.629  5518  5544 I Essai   : dkcbr128 dk:taraweeh-1349:0 : fin à 0.06 s près
+12-21 23:50:41.352  5518  5544 I Essai   : dkcbr64 dk:taraweeh-540:0 : fin à 0.16 s près
+12-21 23:50:43.968  5518  5544 I Essai   : dkcbr255 dk:taraweeh-1414:0 : lecture et saut bons
+12-21 23:51:14.988  5518  5544 I Essai   : téléchargement et hors ligne : bon
+12-21 23:51:30.986  5518  5574 E ExoPlayerImplInternal: Playback error
+12-21 23:51:30.986  5518  5574 E ExoPlayerImplInternal:   UnknownHostException (no network)
+12-21 23:51:30.992  5518  5518 W Hizb    : erreur ERROR_CODE_IO_NETWORK_CONNECTION_FAILED androidx.media3.datasource.HttpDataSource$HttpDataSourceException: java.net.UnknownHostException: Unable to resolve host "download.quranicaudio.com": No address associated with hostname hizb=30 t=1193.085 morceau=Piece(passage=null, from=2128, to=2214)
+12-21 23:51:45.996  5518  5544 I Essai   : coupure : attente=true message=انقطع الاتصال. ستتابع التلاوة وحدها عند عودته.
+12-21 23:51:49.329  5518  5544 I Essai   : reprise après coupure : bonne
+12-21 23:51:56.488  5518  5544 I Essai   : reprise de téléchargement : bonne
+12-21 23:52:08.103  5518  5544 I Essai   :     metadata: null |   Media button session is ch.byzoukine.hizb/androidx.media3.session.id. (userId=0) |     androidx.media3.session.id. ch.byzoukine.hizb/androidx.media3.session.id. (userId=0) |       package=ch.byzoukine.hizb |       launchIntent=PendingIntent{10480e0: PendingIntentRecord{cd67f8e ch.byzoukine.hizb startActivity (allowlist: e1243d9:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}} |       state=PlaybackState {state=PLAYING(3), position=6211, buffered position=6211, speed=1.0, updated=472587, actions=974, custom actions=[Action:mName='رجوع 15 ثانية, mIcon=2130968643, mExtras=Bundle[mParcelledData.dataSize=140], Action:mName='تقديم 15 ثانية, mIcon=2130968648, mExtras=Bundle[mParcelledData.dataSize=140]], active item id=0, error=null}
+12-21 23:53:04.746  5518  5544 I Essai   : écran éteint, écouteurs, widget : bon
+12-21 23:53:08.731  5518  5544 I Essai   : mesure sur le téléphone 0.0 14.08 -19.922412887839172 ; mesure d'avance 0.0 14.06 -19.92
+12-21 23:53:32.565  5518  5544 I Essai   : مقاطعي : bon
