@@ -44,4 +44,4 @@ jobs:
         run: |
           mkdir -p /tmp/r && cp -r sortie /tmp/r/ || true; cd /tmp/r; rm -f sortie/*.apk.idsig
           git init -q -b android-essais; git config user.name bot; git config user.email bot@users.noreply.github.com
-          git add -A; git commit -qm essais; git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" android-essais-${{ matrix.api }}
+          git add -A; git commit -qm essais; git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/android-essais-${{ matrix.api }}
