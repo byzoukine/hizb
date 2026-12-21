@@ -28,8 +28,8 @@ def corr(e,p,i0,i1):
     if i1<=i0 or p.std()<1e-6:return -1,0
     w=np.lib.stride_tricks.sliding_window_view(e[i0:i1+n],n);w=w-w.mean(1,keepdims=True);q=p-p.mean()
     c=(w@q)/(np.sqrt((w*w).sum(1)*(q*q).sum())+1e-6);j=int(c.argmax());return float(c[j]),i0+j
-def qatami(s):
-    d=get(f'https://cdn.mp3quran.net/audio/nasser-qatami/r1/{s:03d}.mp3')
+def qatami(s,url=None):
+    d=get(url or f'https://cdn.mp3quran.net/audio/nasser-qatami/r1/{s:03d}.mp3')
     t={int(v['ayah']):(v['start_time']/1000,v['end_time']/1000) for v in json.loads(get(f'https://www.mp3quran.net/api/v3/ayat_timing?surah={s}&read=86'))}
     pos,last,rates,sk=frames(d);e=env(d);k=np.convolve(e,np.ones(7)/7,'same');top=np.percentile(e,90);E=np.clip(e-top,-45,None)
     a,b,lev=voice(d);m=[0.0];rows=[]
@@ -92,12 +92,31 @@ def run_qatami():
             r=urllib.request.Request(f"https://cdn.mp3quran.net/audio/nasser-qatami/r1/{p['s']:03d}.mp3",headers={**UA,'Range':f"bytes={p['from']}-{p['to']-1}"})
             with urllib.request.urlopen(r,timeout=180) as q:c=q.status;d+=q.read()
         print('RAPPORT hizb',n,'code',c,'octets',len(d),'prévu',out[n-1]['length'],'réel',round(len(env(d))/100,2))
+def run_q75():
+    out={}
+    for u in ('https://download.quranicaudio.com/quran/nasser_bin_ali_alqatami/075.mp3','https://server6.mp3quran.net/qtm/075.mp3','https://cdn.mp3quran.net/audio/nasser-qatami/r1/075.mp3'):
+        try:s,o,r=qatami(75,u)
+        except Exception as x:print('RAPPORT',u,repr(x)[:150]);continue
+        o['rates']={str(k):v for k,v in o['rates'].items()};o['rows']=r;f=o['f'];P=o['pos'];i=int(o['first']/f);j=min(len(P),int(round(o['stop']/f)))
+        o['from']=P[i];o['to']=P[j] if j<len(P) else o['last'];o['t0']=i*f;o['dur']=(j-i)*f;del o['pos'];out[u]=o
+        print('RAPPORT',u,o['size'],o['rates'],'confirmées',sum(x[5] for x in r),'/',len(r),'durée',o['dur'],[x for x in r if not x[5]],flush=True)
+    json.dump(out,open('sortie/q75.json','w'),default=float)
+def entier(d):
+    open('/tmp/e%d'%id(d),'wb').write(d);n='/tmp/e%d'%id(d)
+    global pcm;old=pcm
+    raw=subprocess.run(['ffmpeg','-v','error','-i',n,'-vn','-ac','1','-ar','16000','-f','s16le','-'],capture_output=True).stdout;os.remove(n)
+    x=np.frombuffer(raw,'<i2').astype(np.float32)/32768;k=len(x)//320;e=(x[:k*320].reshape(k,320).astype(np.float64)**2).mean(1);ref=np.sort(e)[int((k-1)*.9)]
+    v=e[e>ref/316];on=np.where(e>ref/3162)[0]
+    return max(0,on[0]*.02-.12),min(k*.02,(on[-1]+1)*.02+.35),float(10*np.log10(v.mean())),k*.02
 def media(job):
     key,url,times=job
     try:d=get(url)
     except Exception as x:return key,dict(err=repr(x)[:80])
     pos,last,rates,sk=frames(d)
-    if not rates:return key,dict(err='pas de trames '+d[:24].hex()+' %d'%len(d))
+    if not rates or len(pos)*417<len(d)*.2:
+        try:a,b,l,n=entier(d)
+        except Exception as x:return key,dict(err='illisible '+d[:24].hex()+' %d'%len(d)+repr(x)[:60])
+        return key,dict(size=len(d),mp4=True,start=round(a,2),end=round(b,2),level=round(l,2),dur=round(n,2),sk=0,cbr=False)
     r=max(rates,key=rates.get);f=1152/r[0] if r[0]>=32000 else 576/r[0];a,b,l=voice(d)
     o=dict(size=len(d),sr=r[0],ch=r[2],br=r[1],cbr=len(rates)==1,a=pos[0],b=last,n=len(pos),f=f,start=round(a,2),end=round(min(b,len(pos)*f),2),level=round(l,2),sk=sk)
     if not o['cbr']:o['rates']={str(k):v for k,v in rates.items()};o['toc']=[pos[int(i/f)] for i in range(0,int(len(pos)*f),5)]
@@ -112,4 +131,4 @@ def run_media():
     with cf.ThreadPoolExecutor(3) as ex:
         for k,o in ex.map(media,J[part::of]):out[k]=o;print(k,{q:o[q] for q in o if q not in('toc','rates')},flush=True)
     json.dump(out,open(f'sortie/media{part}.json','w'),default=float)
-{'qatami':run_qatami,'media':run_media}[sys.argv[1]]()
+{'qatami':run_qatami,'media':run_media,'q75':run_q75}[sys.argv[1]]()
