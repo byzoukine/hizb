@@ -54,7 +54,7 @@ class HizbPlayer : ForwardingSimpleBasePlayer(Engine.exo) {
     }
     override fun handleSetPlayWhenReady(play: Boolean): ListenableFuture<*> {
         if (!play) Engine.pause() else if (Engine.hizb != null) Engine.play() else Engine.resumeTour()
-        return Futures.immediateVoidFuture<Void>()
+        return Futures.immediateVoidFuture()
     }
     override fun handleSeek(index: Int, positionMs: Long, command: Int): ListenableFuture<*> {
         when (command) {
@@ -62,7 +62,7 @@ class HizbPlayer : ForwardingSimpleBasePlayer(Engine.exo) {
             Player.COMMAND_SEEK_FORWARD -> Engine.skip(15.0)
             else -> if (positionMs >= 0) Engine.seek(positionMs / 1000.0)
         }
-        return Futures.immediateVoidFuture<Void>()
+        return Futures.immediateVoidFuture()
     }
 }
 
