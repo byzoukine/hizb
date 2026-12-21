@@ -1,0 +1,29 @@
+name: Données Android
+on: { workflow_dispatch: {} }
+jobs:
+  calcul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        quoi: ["qatami", "media 0 4", "media 1 4", "media 2 4", "media 3 4"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -y -q ffmpeg >/dev/null; pip install -q numpy
+      - run: mkdir -p sortie; set -o pipefail; python3 -u outils/android_donnees.py ${{ matrix.quoi }} 2>&1 | tee "sortie/journal-$(echo '${{ matrix.quoi }}' | tr ' ' -).txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "d-${{ strategy.job-index }}", path: sortie/ }
+  publier:
+    needs: calcul
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: sortie, merge-multiple: true }
+      - run: |
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git checkout --orphan android-donnees; git rm -rfq --cached .; git add -f sortie; git commit -qm données; git push -f origin android-donnees
