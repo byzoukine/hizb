@@ -137,8 +137,7 @@ struct BeadRow: View, Animatable {
     }
 }
 
-/// Bouton rond dans une étoile, entouré d'un anneau de points. Rien ne tourne :
-/// pendant l'écoute, une lueur parcourt les points et l'étoile respire doucement.
+/// Bouton rond dans une étoile, entouré d'un anneau fin. Pendant l'écoute, l'anneau s'éclaire et l'étoile respire doucement.
 struct Medal: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -156,7 +155,8 @@ struct Medal: View {
                 let t = active && !still ? max(0, timeline.date.timeIntervalSince(since)) : 0
                 let breath = active && !still ? (1 - cos(t * 2 * .pi / 4)) / 2 : 0
                 ZStack {
-                    Ring(head: t / 5, lit: active && !still ? 1 : 0, color: theme.gold)
+                    // Anneau fin et fixe : plus marqué pendant l'écoute, sans rien qui tourne.
+                    Circle().stroke(theme.gold.opacity(active ? 0.75 : 0.3), lineWidth: active ? 1.6 : 1)
                         .padding(size * 0.05)
                     // Lueur douce derrière l'étoile.
                     Circle().fill(RadialGradient(colors: [theme.gold.opacity(0.28 + 0.18 * breath), .clear],
