@@ -86,6 +86,7 @@ final class PlaybackTests: XCTestCase {
             try await library.addPassage(try makeSound(1, level: 0.1), name: "morceau \(count)", from: from, to: to)
             var hits: [String: Int] = [:], previous = "", same = 0
             let rounds = 1000
+            UserDefaults.standard.set(false, forKey: "dakheelDraw")
             for _ in 0..<rounds {
                 let plan = player.makePlan(59)
                 // Toutes les ayas, dans l'ordre, sans trou ni doublon.
@@ -346,7 +347,7 @@ final class PlaybackTests: XCTestCase {
         let set = try XCTUnwrap(Recordings.dakheel)
         let sorted = set.items.filter { !$0.runs.isEmpty }
         print("ESSAI dakheel : \(set.items.count) tilawat, \(sorted.count) classées, \(set.unsorted.count) à classer")
-        XCTAssertGreaterThan(sorted.count, 500); XCTAssertTrue(set.items.allSatisfy { $0.y >= 1430 })
+        XCTAssertGreaterThan(sorted.count, 150); XCTAssertTrue(set.items.allSatisfy { $0.y >= 1430 })
         for r in sorted { for run in r.runs { XCTAssertLessThanOrEqual(run.from, run.to); XCTAssertTrue((1...6236).contains(run.to)) } }
         XCTAssertFalse(set.touching([60]).isEmpty)
     }

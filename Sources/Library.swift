@@ -28,6 +28,8 @@ struct Passage: Codable, Identifiable, Equatable {
     var group: String?
     /// Enregistrement d'une collection d'où vient le morceau (plusieurs morceaux peuvent partager un fichier).
     var source: String?
+    /// Début de chaque verset dans le fichier, quand ils sont tous connus (القطامي).
+    var marks: [Double]?
 
     /// Hizbs dont le début tombe à l'intérieur de l'enregistrement.
     var crossed: [Int] {
@@ -40,6 +42,7 @@ struct Passage: Codable, Identifiable, Equatable {
         return starts.indices.map { starts[$0]...($0 + 1 < starts.count ? starts[$0 + 1] - 1 : to) }
     }
     private func instant(before verse: Int) -> Double? {
+        if let marks, verse >= from, verse <= to { return marks[verse - from] }
         if verse == from { return start }
         if verse == to + 1 { return end }
         let h = Quran.hizb(of: verse)
@@ -80,6 +83,10 @@ final class Library: ObservableObject {
     /// Collection en cours de téléchargement.
     @Published private(set) var packName: String?
     private var packJob: Task<Void, Never>?
+    /// Clés des morceaux aimés, du plus récent au plus ancien.
+    @Published var favorites: [String] = UserDefaults.standard.stringArray(forKey: "favorites") ?? [] {
+        didSet { UserDefaults.standard.set(favorites, forKey: "favorites") }
+    }
 
     private var job: Task<Void, Never>?
     private let root: URL
@@ -104,6 +111,7 @@ final class Library: ObservableObject {
         try? fm.removeItem(at: dir.appendingPathComponent(Self.retired, isDirectory: true))
         passages = d.data(forKey: "passages").flatMap { try? JSONDecoder().decode([Passage].self, from: $0) } ?? []
         scan()
+        scanQatami()
     }
 
     private func folder(_ id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
@@ -136,10 +144,17 @@ final class Library: ObservableObject {
     // MARK: Passages ajoutés
 
     func passage(_ id: String) -> Passage? {
-        passages.first { $0.id == id } ?? (id.hasPrefix(Self.remotePrefix) ? remote.first { $0.id == id }.map(withCache) : nil)
+        if id.hasPrefix(Qatami.prefix) { return Qatami.shared.byID[id] }
+        if id.hasPrefix(Pack.prefix) { return Pack.remote.first { $0.id == id } }
+        return passages.first { $0.id == id } ?? (id.hasPrefix(Self.remotePrefix) ? remote.first { $0.id == id }.map(withCache) : nil)
     }
     func url(of passage: Passage) -> URL {
-        passage.id.hasPrefix(Self.remotePrefix) ? cacheFolder.appendingPathComponent(passage.file)
+        if passage.id.hasPrefix(Qatami.prefix) {
+            let kept = folder("qatami").appendingPathComponent(passage.file)
+            return qatamiFiles.contains(passage.id) ? kept : cacheFolder.appendingPathComponent(passage.file)
+        }
+        if passage.id.hasPrefix(Pack.prefix) { return URL(string: Pack.haram.base + passage.file)! }
+        return passage.id.hasPrefix(Self.remotePrefix) ? cacheFolder.appendingPathComponent(passage.file)
             : folder("passages").appendingPathComponent(passage.file)
     }
 
@@ -176,6 +191,11 @@ final class Library: ObservableObject {
         }
     }()
 
+    var allRemoteDakheel: [Passage] { remote }
+    func remoteDakheel(_ u: String, _ from: Int, _ to: Int) -> Passage? {
+        remote.first { $0.source == u && $0.from == from && $0.to == to }.map(withCache)
+    }
+
     private func withCache(_ p: Passage) -> Passage {
         guard let u = p.source, let c = cache[u] else { return p }
         // Les instants reconnus restent ; ceux laissés au fichier entier prennent la voix mesurée.
@@ -188,10 +208,7 @@ final class Library: ObservableObject {
     /// toutes en ligne, seulement celles déjà gardées hors ligne.
     var candidates: [Passage] {
         // Les interrupteurs « تدخل في القرعة » : Dakheel, Haram, morceaux de l'utilisateur.
-        let d = UserDefaults.standard
-        let dakheel = d.object(forKey: "dakheelDraw") as? Bool ?? true
-        let haram = d.object(forKey: "haramDraw") as? Bool ?? true
-        let mine = d.object(forKey: "mineDraw") as? Bool ?? true
+        let dakheel = draws("dakheelDraw"), haram = draws("haramDraw"), mine = draws("mineDraw")
         let dName = Recordings.dakheel?.name
         let local = passages.filter { p in
             if let dName, p.group == dName { return dakheel }
@@ -206,6 +223,11 @@ final class Library: ObservableObject {
         }.map(withCache)
     }
 
+    private func draws(_ key: String, _ standard: Bool = true) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? standard }
+    /// La récitation de base entre dans le tirage. Coupée, elle ne sert plus qu'à combler les versets sans autre tilawa.
+    var baseDraw: Bool { draws("baseDraw") }
+    var qatamiDraw: Bool { draws("qatamiDraw", false) }
+
     func startMonitoring() {
         monitor.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
@@ -217,8 +239,15 @@ final class Library: ObservableObject {
     /// Récupère les tilawat du plan qui ne sont pas encore sur l'iPhone. Celles qu'on ne peut pas avoir
     /// sont remplacées par la récitation, pour que la lecture parte quand même.
     func ensure(_ plan: [Piece]) async -> [Piece] {
+        let missing = Set(plan.compactMap(\.passage).filter { $0.hasPrefix(Qatami.prefix) && !hasQatami($0) })
+        if !missing.isEmpty { await fetchQatami(Array(missing)) }
         var out: [Piece] = []
         for piece in plan {
+            if let id = piece.passage, id.hasPrefix(Qatami.prefix) {
+                if hasQatami(id) { cache[Qatami.key(id)]?.used = Date(); out.append(piece) }
+                else { out.append(Piece(passage: nil, from: piece.from, to: piece.to)) }
+                continue
+            }
             guard let id = piece.passage, id.hasPrefix(Self.remotePrefix), let p = passage(id), let u = p.source,
                   let set = Recordings.dakheel else { out.append(piece); continue }
             let dest = url(of: p)
@@ -238,7 +267,7 @@ final class Library: ObservableObject {
                 out.append(Piece(passage: nil, from: piece.from, to: piece.to))
             }
         }
-        trimCache(keeping: Set(out.compactMap { $0.passage.flatMap { passage($0)?.source } }))
+        trimCache(keeping: Set(out.compactMap { p in p.passage.flatMap { $0.hasPrefix(Qatami.prefix) ? Qatami.key($0) : passage($0)?.source } }))
         return out
     }
 
@@ -391,6 +420,96 @@ final class Library: ObservableObject {
         persist()
     }
 
+    // MARK: ناصر القطامي
+
+    /// Parties gardées sur l'iPhone. Les autres sont récupérées pour l'écoute, puis effacées quand la place manque.
+    @Published private(set) var qatamiFiles: Set<String> = []
+
+    private func scanQatami() {
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: folder("qatami").path)) ?? [])
+        qatamiFiles = Set(Qatami.shared.byID.values.filter { names.contains($0.file) }.map(\.id))
+    }
+    /// Son déjà sur l'iPhone, téléchargé ou gardé d'une écoute.
+    func hasQatami(_ id: String) -> Bool {
+        qatamiFiles.contains(id) || (cache[Qatami.key(id)] != nil && FileManager.default.fileExists(atPath: cacheFolder.appendingPathComponent(Qatami.key(id) + ".mp3").path))
+    }
+    func keptQatami(_ hizb: Int) -> Bool { Qatami.shared.parts[hizb - 1].allSatisfy { qatamiFiles.contains($0.id) } }
+    func canPlayQatami(_ id: String) -> Bool { online || hasQatami(id) }
+
+    /// Récupère des parties pour l'écoute, quatre à la fois.
+    private func fetchQatami(_ ids: [String]) async {
+        await withTaskGroup(of: (String, URL?).self) { group in
+            var rest = ids[...]
+            func add() {
+                guard let id = rest.popFirst(), let slice = Qatami.shared.slices[id] else { return }
+                group.addTask { (id, try? await Self.fetchSlices([slice]) { _ in }) }
+            }
+            for _ in 0..<4 { add() }
+            while let (id, tmp) = await group.next() {
+                if let tmp {
+                    let key = Qatami.key(id), dest = cacheFolder.appendingPathComponent(key + ".mp3")
+                    try? FileManager.default.removeItem(at: dest)
+                    if (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil { cache[key] = Cached(start: 0, end: 0, level: 0, used: Date()) }
+                }
+                add()
+            }
+        }
+    }
+
+    /// Télécharge pour de bon les hizbs demandés. Reprend où il s'est arrêté.
+    func downloadQatami(_ hizbs: [Int]) {
+        guard packJob == nil else { return }
+        let todo = hizbs.filter { !keptQatami($0) }
+        guard !todo.isEmpty else { return }
+        let free = (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+        let need = todo.reduce(Int64(0)) { $0 + Qatami.shared.size($1) }
+        if free < need + 500_000_000 {
+            message = "المساحة غير كافية: يلزم نحو \(need / 1_000_000 + 1) ميغابايت، والمتاح \(free / 1_000_000) فقط."
+            return
+        }
+        pack = (0, todo.count, 0)
+        packName = Qatami.name
+        packJob = Task { [weak self] in
+            for h in todo {
+                guard let self, !Task.isCancelled else { break }
+                do {
+                    let parts = Qatami.shared.parts[h - 1].filter { !self.qatamiFiles.contains($0.id) }
+                    for (i, p) in parts.enumerated() {
+                        try await self.keepQatami(p) { f in
+                            if let now = self.pack { self.pack = (now.done, now.total, (Double(i) + f) / Double(parts.count)) }
+                        }
+                    }
+                    if let now = self.pack { self.pack = (now.done + 1, now.total, 0) }
+                } catch {
+                    if !Task.isCancelled { self.message = "توقف التنزيل عند الحزب \(h). أعد المحاولة ليكمل من حيث توقف." }
+                    break
+                }
+            }
+            self?.pack = nil
+            self?.packName = nil
+            self?.packJob = nil
+        }
+    }
+    private func keepQatami(_ p: Passage, report: @escaping @MainActor (Double) -> Void) async throws {
+        let fm = FileManager.default, cached = cacheFolder.appendingPathComponent(p.file), dest = folder("qatami").appendingPathComponent(p.file)
+        try fm.createDirectory(at: folder("qatami"), withIntermediateDirectories: true)
+        try? fm.removeItem(at: dest)
+        if hasQatami(p.id) {
+            // Copie : l'original peut être en train d'être lu.
+            try fm.copyItem(at: cached, to: dest)
+        } else {
+            let tmp = try await Self.fetchSlices([Qatami.shared.slices[p.id]!], report: report)
+            try fm.moveItem(at: tmp, to: dest)
+        }
+        qatamiFiles.insert(p.id)
+    }
+    func deleteQatami(_ hizbs: [Int]) {
+        for p in hizbs.flatMap({ Qatami.shared.parts[$0 - 1] }) {
+            try? FileManager.default.removeItem(at: folder("qatami").appendingPathComponent(p.file))
+        }
+        scanQatami()
+    }
+
     // MARK: Tilawat en prière (جامع الدخيل)
 
     /// Enregistrements de la collection déjà dans l'app.
@@ -524,11 +643,11 @@ final class Library: ObservableObject {
 
     func cancel() { job?.cancel() }
 
-    func download(_ hizb: Int, then done: (() -> Void)? = nil) { run([hizb], all: false, done) }
+    func download(_ hizb: Int, then done: (() -> Void)? = nil, failed: (() -> Void)? = nil) { run([hizb], all: false, done, failed) }
 
-    func downloadAll() { run((1...60).filter { files[$0] == nil }, all: true, nil) }
+    func downloadAll() { run((1...60).filter { files[$0] == nil }, all: true, nil, nil) }
 
-    private func run(_ list: [Int], all: Bool, _ done: (() -> Void)?) {
+    private func run(_ list: [Int], all: Bool, _ done: (() -> Void)?, _ failed: (() -> Void)?) {
         guard downloading == nil, let remote = selected.remote, let base = URL(string: remote) else { return }
         let id = selectedID
         downloading = list.first
@@ -549,6 +668,7 @@ final class Library: ObservableObject {
                 let stopped = Task.isCancelled
                 finishJob()
                 if !stopped { message = "توقف التنزيل. " + error.localizedDescription }
+                failed?()
             }
         }
     }
@@ -560,48 +680,12 @@ final class Library: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    /// Télécharge seulement la portion du hizb, par tranches, et l'écrit telle quelle : l'audio d'origine reste continu.
-    /// Une seule tranche manquante annule le hizb : rien n'est jamais sauté en silence.
+    /// Télécharge seulement la portion du hizb et l'écrit telle quelle : l'audio d'origine reste continu.
     private func fetch(_ hizb: Int, base: URL, into dir: URL) async throws {
-        let fm = FileManager.default, cut = Continuous.shared.hizbs[hizb - 1], chunk = 2_000_000
-        var pieces: [(url: URL, from: Int, to: Int, size: Int, at: Int)] = [], at = 0
-        for p in cut.parts {
-            let url = base.appendingPathComponent(String(format: "%03d.mp3", p.s))
-            for from in stride(from: p.from, to: p.to, by: chunk) {
-                let to = min(from + chunk, p.to)
-                pieces.append((url, from, to, p.size, at))
-                at += to - from
-            }
-        }
-        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp3")
-        guard fm.createFile(atPath: tmp.path, contents: nil) else { throw AppError("تعذر حفظ الملف.") }
+        let fm = FileManager.default, cut = Continuous.shared.hizbs[hizb - 1]
+        let parts = cut.parts.map { (base.appendingPathComponent(String(format: "%03d.mp3", $0.s)), $0.from, $0.to, $0.size) }
+        let tmp = try await Self.fetchSlices(parts) { [weak self] f in self?.progress = f }
         defer { try? fm.removeItem(at: tmp) }
-        let out = try FileHandle(forWritingTo: tmp)
-        defer { try? out.close() }
-
-        let total = at
-        var written = 0
-        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-            var next = 0
-            while next < min(4, pieces.count) {
-                let p = pieces[next]
-                group.addTask { (p.at, try await Self.fetchBytes(p.url, p.from, p.to, size: p.size)) }
-                next += 1
-            }
-            while let (offset, data) = try await group.next() {
-                try out.seek(toOffset: UInt64(offset))
-                try out.write(contentsOf: data)
-                written += data.count
-                progress = Double(written) / Double(total)
-                if next < pieces.count {
-                    let p = pieces[next]
-                    group.addTask { (p.at, try await Self.fetchBytes(p.url, p.from, p.to, size: p.size)) }
-                    next += 1
-                }
-            }
-        }
-        try out.close()
-        guard written == total else { throw AppError("الملف غير كامل.") }
         try Task.checkCancellation()
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent(String(format: "%02d.mp3", hizb))
@@ -609,6 +693,52 @@ final class Library: ObservableObject {
         try JSONEncoder().encode(cut.marks).write(to: dir.appendingPathComponent(String(format: "%02d.json", hizb)))
         try fm.moveItem(at: tmp, to: dest)
         progress = 1
+    }
+
+    /// Portions de fichiers en ligne, par tranches de 2 Mo, mises bout à bout dans un fichier provisoire.
+    /// Une seule tranche manquante annule tout : rien n'est jamais sauté en silence.
+    private static func fetchSlices(_ parts: [(url: URL, from: Int, to: Int, size: Int)], report: @escaping @MainActor (Double) -> Void) async throws -> URL {
+        let fm = FileManager.default, chunk = 2_000_000
+        var pieces: [(url: URL, from: Int, to: Int, size: Int, at: Int)] = [], at = 0
+        for p in parts {
+            for from in stride(from: p.from, to: p.to, by: chunk) {
+                let to = min(from + chunk, p.to)
+                pieces.append((p.url, from, to, p.size, at))
+                at += to - from
+            }
+        }
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp3")
+        guard fm.createFile(atPath: tmp.path, contents: nil) else { throw AppError("تعذر حفظ الملف.") }
+        do {
+            let out = try FileHandle(forWritingTo: tmp)
+            defer { try? out.close() }
+            let total = at
+            var written = 0
+            try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+                var next = 0
+                while next < min(4, pieces.count) {
+                    let p = pieces[next]
+                    group.addTask { (p.at, try await fetchBytes(p.url, p.from, p.to, size: p.size)) }
+                    next += 1
+                }
+                while let (offset, data) = try await group.next() {
+                    try out.seek(toOffset: UInt64(offset))
+                    try out.write(contentsOf: data)
+                    written += data.count
+                    report(Double(written) / Double(total))
+                    if next < pieces.count {
+                        let p = pieces[next]
+                        group.addTask { (p.at, try await fetchBytes(p.url, p.from, p.to, size: p.size)) }
+                        next += 1
+                    }
+                }
+            }
+            guard written == total else { throw AppError("الملف غير كامل.") }
+            return tmp
+        } catch {
+            try? fm.removeItem(at: tmp)
+            throw error
+        }
     }
 
     /// `size` est la taille connue de la sourate : si elle a changé en ligne, les repères ne vaudraient plus rien.
@@ -644,6 +774,20 @@ struct Pack: Decodable {
     let surahs: [Item]
     /// Taille moyenne d'une sourate, pour vérifier la place.
     var average: Int64 { 13_000_000 }
+
+    static let prefix = "hm:"
+    /// Les sourates du Haram, écoutables en ligne sans les télécharger.
+    static let remote: [Passage] = {
+        let url = Bundle.main.url(forResource: "haram_media", withExtension: "json")!
+        let known = try! JSONDecoder().decode([String: [Double]].self, from: Data(contentsOf: url))
+        return haram.surahs.compactMap { x in
+            guard let m = known["\(x.s)"] else { return nil }
+            var p = Passage(id: prefix + "\(x.s)", name: Quran.shared.surahs[x.s - 1].ar, file: x.file, from: Quran.verse(x.s, 1),
+                            to: Quran.verse(x.s, Quran.ayahCounts[x.s - 1]), start: 0, end: m[0], level: m[1])
+            p.group = haram.name
+            return p
+        }
+    }()
 
     static let haram: Pack = {
         let url = Bundle.main.url(forResource: "haram", withExtension: "json")!

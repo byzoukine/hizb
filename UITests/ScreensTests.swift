@@ -43,37 +43,7 @@ final class ScreensTests: XCTestCase {
         try shot("5-mahfoudi")
         app.buttons["تعديل"].tap(); sleep(1)
         try shot("6-taadil")
-        app.buttons["bidayat"].firstMatch.tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bidaya-'")).firstMatch.tap(); sleep(2)
-        try shot("6c-instant")
-        close(app)
-        if app.buttons["تم"].exists { app.buttons["تم"].tap(); sleep(1) }
-        app.buttons.matching(identifier: "bidayat").element(boundBy: 1).tap(); sleep(1)
-        try shot("6b-debuts")
-        app.buttons["bidaya-3"].tap(); sleep(2)
-        let field = app.textFields["lahza"]
-        field.tap(); field.typeText("0:12\n"); sleep(1)
-        app.buttons["الحزب 3 يبدأ هنا"].tap(); sleep(3)
-        try shot("6d-marque")
-        app.buttons["تم"].tap(); sleep(1)
-        app.buttons["إضافة مقطع"].tap(); sleep(1)
-        try shot("7-ajout")
-        // Les listes doivent défiler jusqu'au bout.
-        app.buttons["choix-0"].tap(); sleep(1)
-        let last = app.buttons["surah-114"]
-        for _ in 0..<25 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .fast) }
-        XCTAssertTrue(last.isHittable, "La liste des sourates ne défile pas")
-        try shot("7b-sourates")
-        for _ in 0..<25 where !(app.buttons["surah-2"].exists && app.buttons["surah-2"].isHittable) { app.swipeDown(velocity: .fast) }
-        app.buttons["surah-2"].tap(); sleep(1)
-        app.buttons["choix-3"].tap(); sleep(1)
-        try shot("7c-ayas")
-        for _ in 0..<25 where !(app.buttons["ayah-60"].exists && app.buttons["ayah-60"].isHittable) { app.swipeDown() }
-        app.buttons["ayah-60"].tap(); sleep(1)
-        XCTAssertEqual(app.buttons["choix-3"].value as? String, "60")
-        try shot("7d-choisi")
-        close(app)
-        for _ in 0..<4 { for t in ["الختمة", "الإحصائيات", "محفوظي", "تعديل"] { app.buttons[t].firstMatch.tap() } }
+        for _ in 0..<4 { for t in ["الختمة", "الإحصائيات", "محفوظي", "القوائم", "تعديل"] { app.buttons[t].firstMatch.tap() } }
         app.buttons["الختمة"].firstMatch.tap(); sleep(1)
         app.swipeUp(); sleep(1)
         try shot("8-liste")
@@ -97,27 +67,30 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    /// La carte « جامع الدخيل » et sa liste, par hizb et à classer.
-    func testDakheel() throws {
+    /// القوائم, favoris, lecteur d'une playlist, et القطامي dans تعديل.
+    func testPlaylists() throws {
         let app = XCUIApplication()
-        app.launch()
-        sleep(3)
-        app.buttons["تعديل"].tap(); sleep(2)
-        try shot("6-taadil-dakheel")
-        let choisir = app.buttons["اختيار حسب الحزب، أو تصنيف تلاوات"]
-        XCTAssertTrue(choisir.waitForExistence(timeout: 5))
-        choisir.tap(); sleep(2)
-        try shot("6e-dakheel-ahzab")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'غير مصنفة'")).firstMatch.tap(); sleep(2)
-        try shot("6f-dakheel-a-classer")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2. '")).firstMatch.tap(); sleep(1)
-        try shot("6g-dakheel-baqara")
-        let tel = app.buttons["تنزيل وتحديد الآيات"].firstMatch
-        if tel.exists {
-            tel.tap()
-            _ = app.staticTexts["تحديد الآيات"].waitForExistence(timeout: 60)
-            sleep(2)
-            try shot("6h-dakheel-classer")
-        }
+        app.launch(); sleep(3)
+        app.buttons["القوائم"].firstMatch.tap(); sleep(1); try shot("20-listes")
+        app.buttons["المفضلة"].firstMatch.tap(); sleep(1); try shot("21-favoris-vide")
+        app.buttons["رجوع إلى القوائم"].tap(); sleep(1)
+        app.buttons["الحرم المكي"].firstMatch.tap(); sleep(1); try shot("22-haram")
+        app.buttons.matching(identifier: "track").firstMatch.tap(); sleep(9); try shot("23-haram-joue")
+        app.buttons["إضافة إلى المفضلة"].firstMatch.tap(); sleep(1)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'سورة الفاتحة'")).element(boundBy: 1).tap(); sleep(2); try shot("24-lecteur-liste")
+        app.swipeDown(velocity: .fast); sleep(1)
+        app.buttons["رجوع إلى القوائم"].tap(); sleep(1); try shot("25-listes-joue")
+        app.buttons["المفضلة"].firstMatch.tap(); sleep(1); try shot("26-favoris")
+        app.buttons["رجوع إلى القوائم"].tap(); sleep(1); app.buttons["جامع الدخيل"].firstMatch.tap(); sleep(1); try shot("27-dakheel")
+        app.buttons["تعديل"].firstMatch.tap(); sleep(1); try shot("28-taadil")
+        app.switches.firstMatch.swipeLeft(); sleep(1); try shot("29-taadil-base")
+        app.swipeUp(); sleep(1); try shot("30-taadil-bas")
+        let shelf = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ناصر القطامي'")).allElementsBoundByIndex.last { $0.isHittable }
+        shelf?.tap(); sleep(1); try shot("31-qatami")
+        app.swipeDown(velocity: .fast); sleep(1)
+        XCUIApplication().launchArguments = ["-theme", "3"]
+        let light = XCUIApplication(); light.launchArguments = ["-theme", "3"]; light.launch(); sleep(3)
+        light.buttons["القوائم"].firstMatch.tap(); sleep(1); try shot("32-listes-clair")
+        XCTAssertEqual(light.state, .runningForeground)
     }
 }

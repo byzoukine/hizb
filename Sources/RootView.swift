@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum Tab: CaseIterable {
-    case khatma, stats, scope, edit
+    case khatma, stats, scope, lists, edit
     var title: String {
         switch self {
         case .khatma: return "الختمة"
         case .stats: return "الإحصائيات"
         case .scope: return "محفوظي"
+        case .lists: return "القوائم"
         case .edit: return "تعديل"
         }
     }
@@ -15,6 +16,7 @@ enum Tab: CaseIterable {
         case .khatma: return "house"
         case .stats: return "chart.bar"
         case .scope: return "bookmark"
+        case .lists: return "music.note.list"
         case .edit: return "pencil"
         }
     }
@@ -45,6 +47,7 @@ struct RootView: View {
                 case .khatma: EmptyView()
                 case .stats: StatsView().transition(slide)
                 case .scope: ScopeView().transition(slide)
+                case .lists: PlaylistsView().transition(slide)
                 case .edit: PassagesView().transition(slide)
                 }
             }
@@ -71,7 +74,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $showPlayer) { PlayerView().arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(32) }
         .onChange(of: player.hizb) { old, new in
-            if old == nil && new != nil { showPlayer = true }
+            if old == nil && new != nil && player.queue == nil { showPlayer = true }
             if new == nil { showPlayer = false }
         }
         .sensoryFeedback(.selection, trigger: tab)
@@ -96,7 +99,7 @@ struct RootView: View {
             Image(systemName: t.icon).symbolVariant(selected ? .fill : .none)
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(selected ? theme.ink : theme.mut)
-                .frame(width: 68, height: 50)
+                .frame(width: 60, height: 50)
                 .background { if selected { Capsule().fill(theme.on).matchedGeometryEffect(id: "pill", in: menu) } }
                 .contentShape(Capsule())
         }
@@ -112,15 +115,20 @@ struct RootView: View {
                 HStack(spacing: 14) {
                     Text(player.surah.cal).font(.surah(34)).foregroundStyle(theme.gold).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("الحزب \(n)، \(player.surah.ar)").font(.ui(15, bold: true)).lineLimit(1)
-                        Text("\(player.inTour ? "الختمة" : "استماع حر")، \(clock(player.time))").font(.ui(13)).foregroundStyle(theme.mut)
+                        Text(player.track?.title ?? "الحزب \(n)، \(player.surah.ar)").font(.ui(15, bold: true)).lineLimit(1)
+                        Text("\(player.queue?.list.title ?? (player.inTour ? "الختمة" : "استماع حر"))، \(clock(player.time))").font(.ui(13)).foregroundStyle(theme.mut)
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
+            HeartButton(size: 44, font: .title3)
             Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace)).font(.title2).frame(width: 48, height: 48)
+                ZStack {
+                    if player.isLoading { ProgressView().tint(theme.gold) }
+                    else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace)).font(.title2) }
+                }
+                .frame(width: 46, height: 48)
             }
             .accessibilityLabel(player.isPlaying ? "إيقاف مؤقت" : "تشغيل")
         }

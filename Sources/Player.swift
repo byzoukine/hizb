@@ -36,11 +36,25 @@ struct Span { let piece: Piece; let start: Double; let length: Double }
 private struct Prepared {
     let hizb: Int
     let first: Int?
+    /// Clé du morceau, quand il vient d'une playlist.
+    var track: String?
     let recitation: String
     let passages: [Passage]
+    /// Réglages du tirage au moment de l'assemblage.
+    let draw: [Bool]
     let item: AVPlayerItem
     let spans: [Span]
     let marks: [Double]?
+}
+
+/// La file d'une playlist : ses morceaux, et l'ordre dans lequel ils passent.
+struct Queue: Equatable {
+    let list: Playlist
+    let keys: [String]
+    var order: [Int]
+    /// Place dans `order`.
+    var at: Int
+    var current: String { keys[order[at]] }
 }
 
 @MainActor
@@ -54,6 +68,23 @@ final class Player: NSObject, ObservableObject {
     @Published var repeats = false
     @Published private(set) var stats: Stats
     @Published private(set) var spans: [Span] = []
+    /// Playlist en cours. Rien : khatma ou écoute libre.
+    @Published private(set) var queue: Queue?
+    @Published private(set) var track: Track?
+    /// Le son se prépare ou se télécharge avant de partir.
+    @Published private(set) var loadingKey: String?
+    /// La lecture en ligne attend la suite du son.
+    @Published private(set) var buffering = false
+    var isLoading: Bool { loadingKey != nil || buffering }
+    @Published private(set) var shuffles = UserDefaults.standard.bool(forKey: "listShuffle")
+    @Published var loop = Loop(rawValue: UserDefaults.standard.integer(forKey: "listLoop")) ?? .off {
+        didSet { UserDefaults.standard.set(loop.rawValue, forKey: "listLoop"); forgetPrepared() }
+    }
+    /// Passer seul au morceau suivant de la playlist.
+    @Published var continues = UserDefaults.standard.object(forKey: "listContinues") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(continues, forKey: "listContinues"); forgetPrepared() }
+    }
+    enum Loop: Int { case off, all, one }
 
     let library: Library
     private let audio = AVPlayer()
@@ -123,38 +154,61 @@ final class Player: NSObject, ObservableObject {
 
     // MARK: Composition
 
-    /// Suite des morceaux d'un hizb. À chaque passage ajouté, tirage au sort entre la récitation et les enregistrements.
-    func makePlan(_ hizb: Int, from first: Int? = nil) -> [Piece] {
-        let range = Quran.bounds(hizb), cuttable = library.marks(hizb) != nil
+    private var drawSettings: [Bool] { [library.baseDraw, library.qatamiDraw] }
+
+    /// Suite des morceaux d'un hizb. À chaque passage possible, tirage au sort entre les récitations et les enregistrements.
+    /// `auto` : enchaînement sans l'utilisateur ; on évite alors la récitation si elle n'est pas téléchargée.
+    func makePlan(_ hizb: Int, from first: Int? = nil, auto: Bool = false) -> [Piece] {
+        let range = Quran.bounds(hizb), hasFile = library.files[hizb] != nil
+        let qatami = library.qatamiDraw ? Qatami.shared.parts[hizb - 1].filter { library.canPlayQatami($0.id) } : []
+        let allQatami = qatami.count == Qatami.shared.parts[hizb - 1].count
+        // Sans fichier, les repères viendront avec le téléchargement.
+        var cuttable = library.marks(hizb) != nil || (!hasFile && library.selected.id == Library.builtIn.id)
+        var base = library.baseDraw && !(auto && !hasFile && allQatami && !qatami.isEmpty)
+        if !cuttable && allQatami && !qatami.isEmpty && (!base || Bool.random()) { cuttable = true; base = false }
+        let mixes = cuttable
         var v = first ?? range.lowerBound, plan: [Piece] = []
         // Parties de morceaux qui commencent dans ce hizb, rangées par premier verset.
         // Sans repères de versets, seul un enregistrement du hizb entier peut remplacer la récitation.
         var starting: [Int: [Piece]] = [:]
         for p in library.candidates {
             for part in p.segments where range.contains(part.lowerBound) {
-                guard cuttable || (part.lowerBound == range.lowerBound && part.upperBound >= range.upperBound) else { continue }
+                guard mixes || (part.lowerBound == range.lowerBound && part.upperBound >= range.upperBound) else { continue }
                 starting[part.lowerBound, default: []].append(Piece(passage: p.id, from: part.lowerBound, to: part.upperBound))
             }
         }
+        // Une sourate garde la même récitation de fond, du début à la fin. Clé : premier verset de la partie.
+        var voices: [Int: Bool] = [:]
         while v <= range.upperBound {
-            let options = starting[v] ?? []
-            let pick = Int.random(in: 0...options.count)
+            let options = starting[v] ?? [], part = mixes ? qatami.first { $0.from <= v && v <= $0.to } : nil
+            let grounds = (base ? 1 : 0) + (part != nil ? 1 : 0)
+            let pick = Int.random(in: 0..<max(1, options.count + grounds))
             if pick < options.count {
                 plan.append(options[pick])
                 v = options[pick].to + 1
-            } else {
-                if let last = plan.last, last.passage == nil { plan[plan.count - 1].to = v } else { plan.append(Piece(passage: nil, from: v, to: v)) }
-                v += 1
+                continue
             }
+            var id: String?
+            if let part {
+                let chosen = voices[part.from] ?? (!base || Bool.random())
+                voices[part.from] = chosen
+                if chosen { id = part.id }
+            }
+            if let last = plan.last, last.passage == id, last.to + 1 == v { plan[plan.count - 1].to = v } else { plan.append(Piece(passage: id, from: v, to: v)) }
+            v += 1
         }
         return plan
     }
 
     /// Réunit les morceaux en une seule bande, sans coupure entre eux.
-    private func compose(_ wanted: [Piece], hizb: Int, file: URL, marks: [Double]?) async throws -> (AVPlayerItem, [Span]) {
+    /// `strict` : le morceau demandé, ou rien (playlist).
+    private func compose(_ wanted: [Piece], hizb: Int, file: URL?, marks: [Double]?, strict: Bool = false) async throws -> (AVPlayerItem, [Span]) {
         // Tilawat à récupérer d'abord ; sans réseau, la récitation les remplace.
         var plan: [Piece] = []
-        for piece in await library.ensure(wanted) {
+        let ready = await library.ensure(wanted)
+        try Task.checkCancellation()
+        if strict && ready.map(\.passage) != wanted.map(\.passage) { throw AppError("تحقق من الاتصال، ثم حاول مرة أخرى.") }
+        for piece in ready {
             if piece.passage == nil, let last = plan.last, last.passage == nil, last.to + 1 == piece.from { plan[plan.count - 1].to = piece.to }
             else { plan.append(piece) }
         }
@@ -167,8 +221,8 @@ final class Player: NSObject, ObservableObject {
         let used = plan.compactMap { $0.passage.flatMap { library.passage($0) } }
         // Les volumes ne peuvent que baisser : si un passage est trop faible, c'est la récitation qui descend un peu.
         var baseVolume = 1.0, level: Double?
-        if !used.isEmpty { level = await library.baseLevel(file) }
-        if let level, let weakest = used.map(\.level).min() { baseVolume = min(1, max(0.5, pow(10, (weakest - level) / 20))) }
+        if !used.isEmpty { if let file { level = await library.baseLevel(file) } else { level = -14.7 } }
+        if plan.contains(where: { $0.passage == nil }), let level, let weakest = used.map(\.level).min() { baseVolume = min(1, max(0.5, pow(10, (weakest - level) / 20))) }
         var baseTrack: AVMutableCompositionTrack?, base: (track: AVAssetTrack, length: CMTime)?
         for piece in plan {
             let source: AVAssetTrack, part: CMTimeRange, target: AVMutableCompositionTrack?
@@ -186,6 +240,7 @@ final class Player: NSObject, ObservableObject {
                 target = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
             } else {
                 if base == nil {
+                    guard let file else { throw AppError("تحقق من الاتصال، ثم حاول مرة أخرى.") }
                     let asset = AVURLAsset(url: file, options: precise)
                     assets.append(asset)
                     guard let t = try await asset.loadTracks(withMediaType: .audio).first else {
@@ -246,10 +301,20 @@ final class Player: NSObject, ObservableObject {
     }
 
     /// Ouvre un hizb : à la minute `at`, ou au verset `verse`. `first` fait commencer la bande plus loin dans le hizb.
-    func open(_ n: Int, at start: Double = 0, verse: Int? = nil, first: Int? = nil, plan: [Piece]? = nil, inTour tourMode: Bool) {
+    /// `auto` : suite du hizb précédent, sans rien télécharger de la récitation.
+    func open(_ n: Int, at start: Double = 0, verse: Int? = nil, first: Int? = nil, plan: [Piece]? = nil, inTour tourMode: Bool, auto: Bool = false) {
         savePosition(force: true)
-        guard let file = library.files[n] else {
-            if library.selected.remote == nil {
+        let fresh = plan == nil && verse == nil && start == 0
+        let ready = prepared.flatMap { p in
+            fresh && p.track == nil && p.hizb == n && p.first == first && p.recitation == library.selectedID && p.passages == library.candidates
+                && p.draw == drawSettings ? p : nil
+        }
+        let pieces = plan ?? makePlan(n, from: first, auto: auto), file = library.files[n]
+        if ready == nil && file == nil && pieces.contains(where: { $0.passage == nil }) {
+            if auto {
+                library.message = "الحزب \(n) غير منزّل على هاتفك بعد."
+                close()
+            } else if library.selected.remote == nil {
                 library.message = "الحزب \(n) غير موجود في هذه التلاوة."
             } else if library.downloading != nil {
                 library.message = "انتظر حتى ينتهي التنزيل الجاري."
@@ -260,48 +325,166 @@ final class Player: NSObject, ObservableObject {
             }
             return
         }
-        let fresh = plan == nil && verse == nil && start == 0
-        let ready = prepared.flatMap { p in
-            fresh && p.hizb == n && p.first == first && p.recitation == library.selectedID && p.passages == library.candidates ? p : nil
-        }
         forgetPrepared()
-        let pieces = plan ?? makePlan(n, from: first), marks = ready?.marks ?? library.marks(n)
+        let marks = ready?.marks ?? library.marks(n)
+        load("hizb-\(n)", hizb: n, marks: marks, ready: ready.map { ($0.item, $0.spans) }) { [self] in
+            try await compose(pieces, hizb: n, file: file, marks: marks)
+        } then: { [self] in
+            queue = nil
+            track = nil
+            inTour = tourMode
+            return verse.map { position(of: $0, in: n) } ?? start
+        }
+    }
+
+    /// Assemble le son puis le lance. `then` installe le mode de lecture et donne l'instant de départ.
+    private func load(_ key: String, hizb n: Int, marks: [Double]?, ready: (AVPlayerItem, [Span])?, streams: Bool = false,
+                      build: @escaping () async throws -> (AVPlayerItem, [Span]), then: @escaping () -> Double) {
         loading?.cancel()
-        // Garde l'app éveillée entre deux hizbs quand l'écran est verrouillé.
+        loadingKey = ready == nil ? key : nil
+        // Garde l'app éveillée entre deux morceaux quand l'écran est verrouillé.
         let awake = UIApplication.shared.beginBackgroundTask()
         loading = Task {
-            defer { UIApplication.shared.endBackgroundTask(awake) }
+            defer {
+                UIApplication.shared.endBackgroundTask(awake)
+                if !Task.isCancelled { loadingKey = nil }
+            }
             do {
                 let built: (AVPlayerItem, [Span])
-                if let ready { built = (ready.item, ready.spans) }
-                else { built = try await compose(pieces, hizb: n, file: file, marks: marks) }
+                if let ready { built = ready } else { built = try await build() }
                 let (item, spans) = built
                 try Task.checkCancellation()
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try AVAudioSession.sharedInstance().setActive(true)
+                savePosition(force: true)
+                // Plus rien de l'ancienne lecture ne doit être enregistré à partir d'ici.
+                switching = true
                 self.spans = spans
                 self.marks = marks
                 duration = spans.last.map { $0.start + $0.length } ?? 0
-                var target = verse.map { position(of: $0, in: n) } ?? start
+                hizb = n
+                var target = then()
                 if target >= duration - 1 { target = 0 }
+                audio.automaticallyWaitsToMinimizeStalling = streams
                 audio.replaceCurrentItem(with: item)
                 if target > 0 { await audio.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
-                switching = false
-                hizb = n
-                inTour = tourMode
                 time = target
+                switching = false
                 play()
                 savePosition(force: true)
             } catch is CancellationError {
             } catch {
+                guard !Task.isCancelled else { return }
                 if switching { close() }
                 library.message = "تعذر التشغيل. " + error.localizedDescription
             }
         }
     }
 
+    // MARK: Playlists
+
+    /// Lance une playlist à partir d'un morceau. Sans morceau : le premier, ou un au hasard si le mélange est activé.
+    func play(_ list: Playlist, keys: [String], start: String? = nil) {
+        guard !keys.isEmpty else { return }
+        let i = start.flatMap { keys.firstIndex(of: $0) } ?? (shuffles ? Int.random(in: keys.indices) : 0)
+        openTrack(Queue(list: list, keys: keys, order: Self.order(keys.count, from: i, shuffled: shuffles), at: shuffles ? 0 : i), auto: false)
+    }
+    private static func order(_ n: Int, from i: Int, shuffled: Bool) -> [Int] {
+        shuffled ? [i] + (0..<n).filter { $0 != i }.shuffled() : Array(0..<n)
+    }
+    func toggleShuffle() {
+        shuffles.toggle()
+        UserDefaults.standard.set(shuffles, forKey: "listShuffle")
+        forgetPrepared()
+        guard var q = queue else { return }
+        let i = q.order[q.at]
+        q.order = Self.order(q.keys.count, from: i, shuffled: shuffles)
+        q.at = shuffles ? 0 : i
+        queue = q
+    }
+
+    func nextLoop() { loop = loop == .off ? .all : loop == .all ? .one : .off }
+
+    /// Morceau suivant ou précédent qu'on peut lire maintenant. `ended` : la fin du morceau, et non un appui.
+    private func neighbor(_ q: Queue, _ delta: Int, ended: Bool) -> Queue? {
+        var next = q
+        if ended && loop == .one { return next }
+        for _ in q.keys.indices {
+            next.at += delta
+            if !next.order.indices.contains(next.at) {
+                guard loop == .all || !ended else { return nil }
+                next.at = delta > 0 ? 0 : next.order.count - 1
+            }
+            if let t = library.track(next.current), library.playable(t) { return next }
+        }
+        return nil
+    }
+
+    private func openTrack(_ q: Queue, auto: Bool) {
+        guard let t = library.track(q.current) else { library.message = "هذا المقطع لم يعد موجودًا."; if auto { close() }; return }
+        savePosition(force: true)
+        let ready = prepared.flatMap { $0.track == t.id && $0.recitation == library.selectedID ? $0 : nil }
+        let n = t.hizb, file = library.files[n]
+        if ready == nil && file == nil && t.pieces.contains(where: { $0.passage == nil }) {
+            guard library.selected.remote != nil else { library.message = "الحزب \(n) غير موجود في هذه التلاوة."; if auto { close() }; return }
+            guard library.downloading == nil else {
+                library.message = "انتظر حتى ينتهي التنزيل الجاري."
+                if auto { close() }
+                return
+            }
+            loading?.cancel()
+            loadingKey = t.id
+            library.download(n) { [weak self] in
+                guard let self, self.loadingKey == t.id else { return }
+                self.openTrack(q, auto: auto)
+            } failed: { [weak self] in
+                guard let self, self.loadingKey == t.id else { return }
+                self.loadingKey = nil
+                if auto { self.close() }
+            }
+            return
+        }
+        forgetPrepared()
+        let marks = ready?.marks ?? library.marks(n)
+        load(t.id, hizb: n, marks: marks, ready: ready.map { ($0.item, $0.spans) }, streams: t.stream != nil) { [self] in
+            try await build(t, file: file, marks: marks)
+        } then: { [self] in
+            queue = q
+            track = t
+            inTour = false
+            return 0
+        }
+    }
+
+    private func build(_ t: Track, file: URL?, marks: [Double]?) async throws -> (AVPlayerItem, [Span]) {
+        guard let id = t.stream, let p = library.passage(id) else {
+            return try await compose(t.pieces, hizb: t.hizb, file: file, marks: marks, strict: true)
+        }
+        guard library.online else { throw AppError("لا يوجد اتصال بالإنترنت.") }
+        // Sourate entière lue en ligne, sans attendre son téléchargement.
+        let item = AVPlayerItem(asset: AVURLAsset(url: library.url(of: p)))
+        item.preferredForwardBufferDuration = 60
+        return (item, [Span(piece: t.pieces[0], start: 0, length: p.end)])
+    }
+
+    /// Clé du morceau entendu maintenant, pour le bouton cœur.
+    var currentKey: String? {
+        if let track { return track.id }
+        guard hizb != nil else { return nil }
+        return spans.last { $0.start <= time + 0.05 }.map { library.key(for: $0.piece) }
+    }
+    var liked: Bool { currentKey.map(library.isFavorite) ?? false }
+    func toggleLike() { if let k = currentKey { library.toggleFavorite(k) } }
+
+    /// Instant de chaque verset d'un passage, s'il est connu : (repères, premier verset du passage).
+    private func verses(_ span: Span) -> (marks: [Double], from: Int)? {
+        guard let p = span.piece.passage.flatMap({ library.passage($0) }), let m = p.marks else { return nil }
+        return (m, p.from)
+    }
+
     private func position(of verse: Int, in hizb: Int) -> Double {
         guard let span = spans.first(where: { $0.piece.from <= verse && verse <= $0.piece.to }) else { return 0 }
+        if let (m, low) = verses(span) { return span.start + m[verse - low] - m[span.piece.from - low] }
         guard span.piece.passage == nil, let marks else { return span.start }
         let low = Quran.bounds(hizb).lowerBound
         return span.start + marks[verse - low] - marks[span.piece.from - low]
@@ -314,6 +497,10 @@ final class Player: NSObject, ObservableObject {
         if span.piece.passage == nil, let marks {
             let low = Quran.bounds(hizb).lowerBound, inside = t + 0.05 - span.start + marks[span.piece.from - low]
             return min(span.piece.to, low + (marks.lastIndex { $0 <= inside } ?? 0))
+        }
+        if let (m, low) = verses(span) {
+            let inside = t + 0.05 - span.start + m[span.piece.from - low]
+            return min(span.piece.to, low + (m.lastIndex { $0 <= inside } ?? 0))
         }
         return Continuous.verse(at: (t - span.start) / max(span.length, 1), from: span.piece.from, to: span.piece.to)
     }
@@ -329,6 +516,7 @@ final class Player: NSObject, ObservableObject {
     private func verseNow(_ hizb: Int) -> Int {
         let low = Quran.bounds(hizb).lowerBound
         guard let span = spans.last(where: { $0.start <= time }) else { return low }
+        if verses(span) != nil { return verse(at: time) }
         guard span.piece.passage == nil, let marks else { return span.piece.from }
         let inside = time - span.start + marks[span.piece.from - low]
         return min(span.piece.to, low + (marks.lastIndex { $0 <= inside } ?? 0))
@@ -368,6 +556,11 @@ final class Player: NSObject, ObservableObject {
 
     /// Dans la tournée, on ne passe que par les hizbs appris.
     func step(_ delta: Int) {
+        if let q = queue {
+            // Comme partout : « précédent » reprend d'abord le début du morceau.
+            if delta < 0 && time > 5 { seek(to: 0) } else if let next = neighbor(q, delta, ended: false) { openTrack(next, auto: false) }
+            return
+        }
         guard var n = hizb else { return }
         repeat { n = (n - 1 + delta + 60) % 60 + 1 } while inTour && !tour.scope.contains(n)
         open(n, inTour: inTour)
@@ -413,6 +606,10 @@ final class Player: NSObject, ObservableObject {
         isPlaying = false
         switching = false
         hizb = nil
+        queue = nil
+        track = nil
+        loadingKey = nil
+        buffering = false
         spans = []
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
@@ -444,13 +641,31 @@ final class Player: NSObject, ObservableObject {
 
     private func prepareNext() {
         guard prepared == nil, preparing == nil, let current = hizb else { return }
-        let (n, first, _) = following(current)
-        guard let file = library.files[n] else { return }
-        let pieces = makePlan(n, from: first), marks = library.marks(n)
+        if let q = queue { prepareTrack(q); return }
+        let (n, first, _) = following(current), file = library.files[n]
+        let pieces = makePlan(n, from: first, auto: true)
+        guard file != nil || !pieces.contains(where: { $0.passage == nil }) else { return }
+        let draw = drawSettings, marks = library.marks(n)
         let recitation = library.selectedID, passages = library.candidates
         preparing = Task {
             if let (item, spans) = try? await compose(pieces, hizb: n, file: file, marks: marks), !Task.isCancelled {
-                prepared = Prepared(hizb: n, first: first, recitation: recitation, passages: passages, item: item, spans: spans, marks: marks)
+                prepared = Prepared(hizb: n, first: first, recitation: recitation, passages: passages, draw: draw, item: item, spans: spans, marks: marks)
+            }
+        }
+    }
+
+    private func prepareTrack(_ q: Queue) {
+        guard continues, let next = neighbor(q, 1, ended: true), let t = library.track(next.current), t.stream == nil else { return }
+        let n = t.hizb, file = library.files[n]
+        if file == nil && t.pieces.contains(where: { $0.passage == nil }) {
+            // Le hizb suivant de la playlist se télécharge pendant la fin de celui-ci.
+            if library.online && library.downloading == nil && library.selected.remote != nil { library.download(n) }
+            return
+        }
+        let marks = library.marks(n), recitation = library.selectedID
+        preparing = Task {
+            if let (item, spans) = try? await build(t, file: file, marks: marks), !Task.isCancelled {
+                prepared = Prepared(hizb: n, first: nil, track: t.id, recitation: recitation, passages: [], draw: [], item: item, spans: spans, marks: marks)
             }
         }
     }
@@ -463,6 +678,13 @@ final class Player: NSObject, ObservableObject {
 
     private func finished() {
         guard let current = hizb else { return }
+        if let q = queue {
+            if let t = track, t.from...t.to == Quran.bounds(t.hizb) { stats.heard(t.hizb) }
+            persistStats()
+            if continues || loop == .one, let next = neighbor(q, 1, ended: true) { switching = true; openTrack(next, auto: true) }
+            else { pause(); seek(to: 0) }
+            return
+        }
         let tourMode = inTour, (next, first, after) = following(current)
         stats.heard(current)
         if tourMode && after.rounds > tour.rounds { stats.rounds.append(Stats.key(Date())) }
@@ -474,12 +696,7 @@ final class Player: NSObject, ObservableObject {
         }
         // La place est déjà enregistrée : on ferme sans la réécrire.
         switching = true
-        if library.files[next] == nil {
-            library.message = "انتهى الحزب \(current). الحزب \(next) غير منزّل على هاتفك بعد."
-            close()
-        } else {
-            open(next, first: first, inTour: tourMode)
-        }
+        open(next, first: first, inTour: tourMode, auto: true)
     }
 
     // MARK: Temps d'écoute
@@ -495,6 +712,15 @@ final class Player: NSObject, ObservableObject {
 
     private func tick() {
         guard isPlaying, !switching, hizb != nil else { return }
+        if let item = audio.currentItem, item.status == .failed {
+            pause()
+            library.message = "تعذر التشغيل. تحقق من الاتصال، ثم حاول مرة أخرى."
+            return
+        }
+        if track?.stream != nil {
+            let waiting = audio.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            if waiting != buffering { buffering = waiting }
+        } else if buffering { buffering = false }
         let position = audio.currentTime().seconds
         guard position.isFinite else { return }
         let heard = position - time
@@ -504,7 +730,7 @@ final class Player: NSObject, ObservableObject {
         if surah.id != shownSurah { updateNowPlaying() }
         if Date().timeIntervalSince(lastStats) > 10 { persistStats() }
         savePosition(force: false)
-        if duration - time < 45 { prepareNext() }
+        if duration - time < (library.online ? 120 : 45) { prepareNext() }
     }
 
     // MARK: Mémoire de la tournée
@@ -553,6 +779,8 @@ final class Player: NSObject, ObservableObject {
         c.skipForwardCommand.preferredIntervals = [15]
         on(c.skipBackwardCommand) { $0.skip(-15) }
         on(c.skipForwardCommand) { $0.skip(15) }
+        on(c.nextTrackCommand) { $0.step(1) }
+        on(c.previousTrackCommand) { $0.step(-1) }
         c.nextTrackCommand.isEnabled = false
         c.previousTrackCommand.isEnabled = false
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
@@ -593,13 +821,25 @@ final class Player: NSObject, ObservableObject {
         }
     }
 
+    /// Nom du cheikh entendu.
+    private var voice: String {
+        if let id = spans.last(where: { $0.start <= time + 0.05 })?.piece.passage, id.hasPrefix(Qatami.prefix) { return Qatami.name }
+        return library.selected.name
+    }
+
     private func updateNowPlaying() {
         guard let hizb else { return }
+        // Playlist : morceau suivant et précédent ; khatma : sauts de 15 secondes.
+        let c = MPRemoteCommandCenter.shared(), listed = queue != nil
+        c.nextTrackCommand.isEnabled = listed
+        c.previousTrackCommand.isEnabled = listed
+        c.skipForwardCommand.isEnabled = !listed
+        c.skipBackwardCommand.isEnabled = !listed
         let surah = self.surah
         shownSurah = surah.id
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "الحزب \(hizb)، \(surah.ar)",
-            MPMediaItemPropertyArtist: library.selected.name,
+            MPMediaItemPropertyTitle: track?.title ?? "الحزب \(hizb)، \(surah.ar)",
+            MPMediaItemPropertyArtist: track?.detail ?? voice,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,

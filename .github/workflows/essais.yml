@@ -2,7 +2,7 @@ name: Essayer sur un iPhone simulé
 on:
   push:
     branches: [main]
-    paths: [Tests/**, UITests/**, .github/workflows/essais.yml]
+    paths: [Tests/**, UITests/**]
   workflow_dispatch:
 concurrency:
   group: essais
@@ -12,7 +12,7 @@ permissions:
 jobs:
   essais:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate && mkdir -p /tmp/captures

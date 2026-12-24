@@ -14,11 +14,12 @@ struct PlayerView: View {
         let opening = surah.id == quran.firstSurah(n).id ? quran.hizb(n).open : surah.open
         VStack(spacing: 8) {
             ZStack {
-                Text(player.inTour ? "الختمة" : "استماع حر").foregroundStyle(theme.mut)
+                Text(player.queue.map { "قائمة: " + $0.list.title } ?? (player.inTour ? "الختمة" : "استماع حر")).foregroundStyle(theme.mut)
                 HStack {
                     Button { dismiss() } label: { Image(systemName: "chevron.down").font(.title3.bold()).frame(width: 48, height: 48) }
                         .accessibilityLabel("إغلاق")
                     Spacer()
+                    HeartButton(size: 48, font: .title2)
                 }
                 .padding(.horizontal, -10)
             }
@@ -36,23 +37,33 @@ struct PlayerView: View {
                 .frame(width: w * 0.76, height: w * 0.8)
                 .offset(y: w * 0.07)
             }
-            Text("الحزب \(n)").font(.ruqaa(27))
+            Text(player.track?.title ?? "الحزب \(n)").font(.ruqaa(27)).lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText(value: Double(n))).animation(.smooth(duration: 0.4), value: n)
             Group {
                 if let d = library.downloading, d != n {
                     Text("جارٍ تنزيل الحزب \(d): \(Int(library.progress * 100))%")
+                } else if player.loadingKey != nil {
+                    Text("جارٍ تحضير التلاوة…")
+                } else if let t = player.track {
+                    Text(t.detail).lineLimit(1)
                 } else if let p = player.currentPassage {
-                    Text("مقطعك: \(p.name)").foregroundStyle(theme.red).lineLimit(1)
+                    Text(origin(p)).foregroundStyle(theme.red).lineLimit(1)
                 } else {
                     Text(quran.range(n))
                 }
             }
             .foregroundStyle(theme.mut)
             transport.environment(\.layoutDirection, .leftToRight)
-            HStack(spacing: 10) {
+            if player.queue != nil {
+                HStack(spacing: 10) {
+                    pill("عشوائي", image: "shuffle", on: player.shuffles) { player.toggleShuffle() }
+                    pill(player.loop == .one ? "تكرار واحد" : "تكرار", image: player.loop == .one ? "repeat.1" : "repeat", on: player.loop != .off) { player.nextLoop() }
+                    pill("متابعة", image: "forward.end", on: player.continues) { player.continues.toggle() }
+                }
+            } else { HStack(spacing: 10) {
                 pill("تكرار الحزب", image: "repeat", on: player.repeats) { player.repeats.toggle() }
                 if !player.inTour { pill("الختمة من هنا", image: nil, on: false) { player.continueTourHere() } }
-            }
+            } }
         }
         .buttonStyle(Press(scale: 0.97))
         .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 12)
@@ -63,11 +74,18 @@ struct PlayerView: View {
         } message: { Text(library.message ?? "") }
     }
 
+    private func origin(_ p: Passage) -> String {
+        if p.id.hasPrefix(Qatami.prefix) { return "بصوت " + Qatami.name }
+        if p.group == Pack.haram.name { return "من الحرم المكي: " + p.name }
+        if p.id.hasPrefix(Library.remotePrefix) || p.group == Recordings.dakheel?.name { return "من جامع الدخيل: " + p.name.replacingOccurrences(of: " (الدخيل)", with: "") }
+        return "مقطعك: " + p.name
+    }
+
     private var transport: some View {
         VStack(spacing: 4) {
             // Repères des passages ajoutés, au-dessus de la barre.
             GeometryReader { geo in
-                ForEach(player.spans.indices.filter { player.spans[$0].piece.passage != nil }, id: \.self) { i in
+                ForEach(player.spans.indices.filter { player.queue == nil && player.spans[$0].piece.passage != nil }, id: \.self) { i in
                     let span = player.spans[i], total = max(player.duration, 1)
                     Capsule().fill(theme.red)
                         .frame(width: max(5, geo.size.width * span.length / total), height: 5)
@@ -88,7 +106,7 @@ struct PlayerView: View {
             }
             .font(.ui(13)).foregroundStyle(theme.mut)
             HStack(spacing: 0) {
-                icon("backward.end.fill", "الحزب السابق") { player.step(-1) }
+                icon("backward.end.fill", player.queue == nil ? "الحزب السابق" : "المقطع السابق") { player.step(-1) }
                 Spacer(minLength: 0)
                 icon("gobackward.15", "رجوع 15 ثانية") { player.skip(-15) }
                 Spacer(minLength: 0)
@@ -97,7 +115,7 @@ struct PlayerView: View {
                 Spacer(minLength: 0)
                 icon("goforward.15", "تقديم 15 ثانية") { player.skip(15) }
                 Spacer(minLength: 0)
-                icon("forward.end.fill", "الحزب التالي") { player.step(1) }
+                icon("forward.end.fill", player.queue == nil ? "الحزب التالي" : "المقطع التالي") { player.step(1) }
             }
         }
     }
@@ -113,9 +131,9 @@ struct PlayerView: View {
                 if let image { Image(systemName: image) }
                 Text(title)
             }
-            .font(.ui(15, bold: on))
+            .font(.ui(14.5, bold: on)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(on ? theme.bg : theme.ink)
-            .padding(.horizontal, 20).frame(minHeight: 46)
+            .padding(.horizontal, 16).frame(minHeight: 46)
             .background(on ? theme.gold : theme.surf, in: Capsule())
         }
         .buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: on)

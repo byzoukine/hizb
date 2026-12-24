@@ -84,6 +84,7 @@ struct HomeView: View {
     private var heroIcon: String { playingTour ? "pause.fill" : needsDownload ? "arrow.down" : "play.fill" }
     private var heroTitle: String {
         if library.downloading == player.tour.hizb { return "جارٍ التنزيل \(Int(library.progress * 100))%" }
+        if player.loadingKey == "hizb-\(player.tour.hizb)" { return "جارٍ تحضير التلاوة…" }
         if needsDownload { return "تنزيل واستماع" }
         return player.resumeTitle
     }

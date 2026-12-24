@@ -12,8 +12,10 @@ struct PassagesView: View {
     @AppStorage("dakheelDraw") private var dakheelDraw = true
     @AppStorage("haramDraw") private var haramDraw = true
     @AppStorage("mineDraw") private var mineDraw = true
+    @AppStorage("baseDraw") private var baseDraw = true
+    @AppStorage("qatamiDraw") private var qatamiDraw = false
 
-    enum Shelf: String, Identifiable { case haram, dakheel, mine; var id: String { rawValue } }
+    enum Shelf: String, Identifiable { case haram, dakheel, qatami, mine; var id: String { rawValue } }
 
     var body: some View {
         let haveHaram = library.surahs(in: Pack.haram.name).count, totalHaram = Pack.haram.surahs.count
@@ -35,12 +37,7 @@ struct PassagesView: View {
 
                 header("تدخل في القرعة")
                 VStack(spacing: 0) {
-                    HStack {
-                        texts("الترتيل الأساسي", "التلاوة التي اخترتها للختمة")
-                        Spacer()
-                        Text("دائمًا").font(.ui(13)).foregroundStyle(theme.mut)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 62)
+                    toggle("الترتيل الأساسي", library.selected.name, $baseDraw)
                     if let set = Recordings.dakheel {
                         divider
                         toggle("جامع الدخيل", "\(set.items.count - set.unsorted.count) تلاوة في الصلاة", $dakheelDraw)
@@ -49,10 +46,16 @@ struct PassagesView: View {
                     toggle("مقاطعي", "\(mine.count) مقطع", $mineDraw)
                     divider
                     toggle(Pack.haram.name, "\(haveHaram) من \(totalHaram) سورة على الجهاز", $haramDraw)
+                    divider
+                    toggle(Qatami.name, "المصحف كاملًا، \(keptQatami) من 60 حزبًا على الجهاز", $qatamiDraw)
                 }
                 .card(theme)
-                if dakheelDraw && Recordings.dakheel != nil {
-                    Label(library.online ? "متصل: تلاوات الدخيل غير المنزّلة تُجلب قبل تشغيلها ببضع ثوانٍ." : "غير متصل: تدخل القرعة تلاوات الدخيل الموجودة على الجهاز فقط.",
+                if !baseDraw {
+                    Label("الآيات التي لا توجد لها تلاوة أخرى مفعّلة تُقرأ بالترتيل الأساسي، حتى لا ينقص الحزب.", systemImage: "info.circle")
+                        .font(.ui(13)).foregroundStyle(theme.mut).padding(.horizontal, 8).padding(.top, 10).transition(.opacity)
+                }
+                if dakheelDraw || qatamiDraw {
+                    Label(library.online ? "متصل: ما لم يُنزّل من الدخيل والقطامي يُجلب قبل تشغيله ببضع ثوانٍ." : "غير متصل: يدخل القرعة ما هو موجود على الجهاز فقط.",
                           systemImage: library.online ? "wifi" : "wifi.slash")
                         .font(.ui(13)).foregroundStyle(theme.mut)
                         .padding(.horizontal, 8).padding(.top, 10)
@@ -72,6 +75,10 @@ struct PassagesView: View {
                              progress: library.packName == set.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
                     }
                     divider
+                    link(.qatami, title: Qatami.name,
+                         sub: library.packName == Qatami.name ? "جارٍ التنزيل" : "\(keptQatami) من 60 حزبًا على الجهاز",
+                         progress: library.packName == Qatami.name ? library.pack.map { (Double($0.done) + $0.current) / Double(max($0.total, 1)) } : nil)
+                    divider
                     let open = mine.filter { !$0.crossed.isEmpty && ($0.cuts?.count ?? 0) < $0.crossed.count }.count
                     link(.mine, title: "مقاطعي",
                          sub: "\(mine.count) مقطع" + (open > 0 ? " · \(open) يحتاج بدايات الأحزاب" : ""), progress: nil)
@@ -79,7 +86,7 @@ struct PassagesView: View {
                 .card(theme)
             }
             .padding(20)
-            .animation(.snappy(duration: 0.35), value: dakheelDraw)
+            .animation(.snappy(duration: 0.35), value: [dakheelDraw, baseDraw, qatamiDraw])
         }
         .scrollIndicators(.hidden)
         .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
@@ -88,6 +95,7 @@ struct PassagesView: View {
                 switch c {
                 case .haram: HaramView()
                 case .dakheel: if let set = Recordings.dakheel { RecordingsView(set: set) }
+                case .qatami: QatamiView()
                 case .mine: MineView()
                 }
             }
@@ -96,6 +104,7 @@ struct PassagesView: View {
         .onChange(of: library.pack == nil) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
     }
 
+    private var keptQatami: Int { (1...60).filter(library.keptQatami).count }
     private var divider: some View { theme.line.frame(height: 1).padding(.leading, 16) }
 
     private func header(_ t: String) -> some View {
