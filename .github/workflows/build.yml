@@ -24,7 +24,10 @@ jobs:
           # Signature locale avec les droits (dossier partagé app/widget), que Sideloadly reprend.
           codesign -f -s - --entitlements Widget/Widget.entitlements Payload/Hizb.app/PlugIns/HizbWidget.appex
           codesign -f -s - --entitlements Hizb.entitlements Payload/Hizb.app
-          codesign -d --entitlements - Payload/Hizb.app/PlugIns/HizbWidget.appex
+          # Sans ce droit, le widget ne reçoit pas le dossier partagé : on refuse de livrer.
+          for x in Payload/Hizb.app Payload/Hizb.app/PlugIns/HizbWidget.appex; do
+            codesign -d --entitlements - "$x" 2>&1 | grep -q group.ch.byzoukine.hizb || { echo "Droit de partage absent : $x"; exit 1; }
+          done
           zip -qry Hizb.ipa Payload
       - uses: actions/upload-artifact@v4
         with:

@@ -15,12 +15,14 @@ targets:
       - target: HizbWidget
     entitlements:
       path: Hizb.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ch.byzoukine.hizb]
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "1.5"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.6"
+        CFBundleVersion: "10"
 
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]
@@ -48,12 +50,14 @@ targets:
         buildPhase: resources
     entitlements:
       path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ch.byzoukine.hizb]
     info:
       path: Generated/Widget-Info.plist
       properties:
         CFBundleDisplayName: الحزب
-        CFBundleShortVersionString: "1.5"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.6"
+        CFBundleVersion: "10"
 
         CFBundleDevelopmentRegion: ar
         UIAppFonts: [UthmanicHafs.otf, SurahNames.ttf, ArefRuqaa-Bold.ttf, Alexandria-Regular.ttf, Alexandria-SemiBold.ttf]

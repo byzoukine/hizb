@@ -5,17 +5,18 @@ import WidgetKit
 struct Entry: TimelineEntry {
     let date: Date
     let state: WidgetState
-    /// Faux si le dossier partagé n'existe pas (installation sans groupe d'apps).
+    /// Faux tant que l'app n'a encore rien envoyé.
     let linked: Bool
 }
 
 struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry(date: .now, state: WidgetState(hizb: 12, surah: "الأنعام", done: 23), linked: true) }
+    func placeholder(in context: Context) -> Entry { Entry(date: .now, state: WidgetState(hizb: 12, surah: 6, done: 23), linked: true) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
         completion(current() ?? placeholder(in: context))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        completion(Timeline(entries: [current() ?? Entry(date: .now, state: WidgetState(), linked: false)], policy: .never))
+        completion(Timeline(entries: [current() ?? Entry(date: .now, state: WidgetState(), linked: false)],
+                            policy: .after(.now + 1800)))
     }
     private func current() -> Entry? { WidgetState.load().map { Entry(date: .now, state: $0, linked: true) } }
 }
@@ -51,8 +52,10 @@ struct HizbWidgetView: View {
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if !s.surah.isEmpty {
-                        Text(s.surah).font(.ui(12, bold: true)).foregroundStyle(t.ink.opacity(0.85)).lineLimit(1)
+                    if !entry.linked {
+                        Text("افتح التطبيق").font(.ui(12, bold: true)).foregroundStyle(t.ink.opacity(0.85)).lineLimit(1)
+                    } else if !s.surahName.isEmpty {
+                        Text(s.surahName).font(.ui(12, bold: true)).foregroundStyle(t.ink.opacity(0.85)).lineLimit(1)
                     }
                     Text(verbatim: "\(s.done) / \(s.total)").font(.ui(11)).foregroundStyle(t.mut)
                         .environment(\.layoutDirection, .leftToRight)

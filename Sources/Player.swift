@@ -116,6 +116,7 @@ final class Player: NSObject, ObservableObject {
             guard let self else { return }
             if isPlaying { pause() } else if hizb != nil && inTour { play() } else { resumeTour() }
         }
+        IntentBridge.playing = { [weak self] in self?.isPlaying ?? false }
         publishWidget()
     }
 
@@ -126,7 +127,7 @@ final class Player: NSObject, ObservableObject {
     func publishWidget() {
         let v = hizb != nil && inTour ? verse(at: time) : tour.verse
         let state = WidgetState(hizb: hizb != nil && inTour ? hizb! : tour.hizb,
-                                surah: Quran.shared.surahs[Quran.place(v).surah - 1].ar,
+                                surah: Quran.place(v).surah,
                                 done: tour.doneCount, total: tour.scope.count, playing: isPlaying,
                                 theme: UserDefaults.standard.integer(forKey: "theme"))
         guard state != shownOnWidget else { return }

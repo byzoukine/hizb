@@ -168,3 +168,13 @@ final class PlaylistTests: XCTestCase {
         player.seek(to: player.duration - 25); try await wait("hizb 60", 60) { self.player.hizb == 60 && self.player.time > 1 }; XCTAssertEqual(player.stats.counts[59], before + 1)
     }
 }
+
+final class WidgetStateTests: XCTestCase {
+    func testPacking() {
+        for s in [WidgetState(hizb: 60, surah: 114, done: 60, total: 60, playing: true, theme: 6), WidgetState(hizb: 1, surah: 1, done: 0, total: 1)] {
+            XCTAssertEqual(WidgetState(packed: s.packed), s)
+        }
+        XCTAssertNil(WidgetState(packed: 0))
+        XCTAssertEqual(WidgetState.names, Quran.shared.surahs.map(\.ar))
+    }
+}
