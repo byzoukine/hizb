@@ -52,8 +52,9 @@ struct PlaylistsView: View {
                 Text("القوائم").font(.ruqaa(38))
                 card(.favorites, wide: true)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
-                    ForEach(Playlist.allCases.filter { $0 != .favorites }) { card($0, wide: false) }
+                    ForEach([Playlist.base, .dakheel, .haram, .qatami]) { card($0, wide: false) }
                 }
+                card(.mine, wide: true)
             }
             .padding(20)
         }
@@ -64,14 +65,14 @@ struct PlaylistsView: View {
         let count = library.keys(in: list).count, playing = player.queue?.list == list
         return Button { withAnimation(.snappy(duration: 0.32)) { open = list } } label: {
             ZStack(alignment: .bottomLeading) {
-                PlaylistCover(list: list, playing: playing)
+                PlaylistCover(list: list, playing: playing, small: !wide)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(list.title).font(.ruqaa(wide ? 30 : 23)).lineLimit(1).minimumScaleFactor(0.7)
                     Text(playing ? "تُقرأ الآن" : list.counted(count)).font(.ui(13)).foregroundStyle(playing ? theme.gold : theme.mut)
                 }
                 .padding(16)
             }
-            .frame(height: wide ? 140 : 150)
+            .frame(height: wide ? 126 : 156)
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(playing ? theme.gold : theme.line, lineWidth: playing ? 1.6 : 1))
             .contentShape(Rectangle())
@@ -98,6 +99,8 @@ struct PlaylistCover: View {
     @Environment(\.theme) private var theme
     let list: Playlist
     var playing = false
+    /// Carte étroite : le motif reste au-dessus du titre et s'efface vers le bas.
+    var small = false
     var body: some View {
         let tint = list == .favorites ? theme.red : theme.gold
         ZStack {
@@ -111,8 +114,10 @@ struct PlaylistCover: View {
                     Star().stroke(tint.opacity(0.75), lineWidth: 1.4).frame(width: s * 0.42, height: s * 0.42)
                 }
                 .frame(width: s * 0.86, height: s)
-                .position(x: s * 0.5, y: s * 0.62)
+                .scaleEffect(small ? 0.72 : 1)
+                .position(x: s * (small ? 0.4 : 0.5), y: s * (small ? 0.4 : 0.62))
             }
+            .mask(LinearGradient(stops: small ? [.init(color: .black, location: 0.5), .init(color: .clear, location: 0.66)] : [.init(color: .black, location: 0)], startPoint: .top, endPoint: .bottom))
             .environment(\.layoutDirection, .leftToRight)
         }
         .accessibilityHidden(true)

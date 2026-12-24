@@ -122,6 +122,7 @@ struct RootView: View {
                 }
                 .contentShape(Rectangle())
             }
+            .accessibilityIdentifier("mini")
             HeartButton(size: 44, font: .title3)
             Button { player.toggle() } label: {
                 ZStack {

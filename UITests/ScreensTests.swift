@@ -13,6 +13,7 @@ final class ScreensTests: XCTestCase {
 
     func testScreens() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-iconFollows", "NO"]
         app.launch()
         sleep(3)
         try shot("1-accueil")
@@ -53,6 +54,7 @@ final class ScreensTests: XCTestCase {
     /// Les essais précédents ont laissé la tournée sur un hizb téléchargé.
     func testPlayer() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-iconFollows", "NO"]
         app.launch()
         sleep(2)
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ'")).firstMatch
@@ -70,6 +72,7 @@ final class ScreensTests: XCTestCase {
     /// القوائم, favoris, lecteur d'une playlist, et القطامي dans تعديل.
     func testPlaylists() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-iconFollows", "NO"]
         app.launch(); sleep(3)
         app.buttons["القوائم"].firstMatch.tap(); sleep(1); try shot("20-listes")
         app.buttons["المفضلة"].firstMatch.tap(); sleep(1); try shot("21-favoris-vide")
@@ -77,18 +80,17 @@ final class ScreensTests: XCTestCase {
         app.buttons["الحرم المكي"].firstMatch.tap(); sleep(1); try shot("22-haram")
         app.buttons.matching(identifier: "track").firstMatch.tap(); sleep(9); try shot("23-haram-joue")
         app.buttons["إضافة إلى المفضلة"].firstMatch.tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'سورة الفاتحة'")).element(boundBy: 1).tap(); sleep(2); try shot("24-lecteur-liste")
+        app.buttons["mini"].tap(); sleep(2); try shot("24-lecteur-liste")
         app.swipeDown(velocity: .fast); sleep(1)
         app.buttons["رجوع إلى القوائم"].tap(); sleep(1); try shot("25-listes-joue")
         app.buttons["المفضلة"].firstMatch.tap(); sleep(1); try shot("26-favoris")
         app.buttons["رجوع إلى القوائم"].tap(); sleep(1); app.buttons["جامع الدخيل"].firstMatch.tap(); sleep(1); try shot("27-dakheel")
         app.buttons["تعديل"].firstMatch.tap(); sleep(1); try shot("28-taadil")
-        app.switches.firstMatch.swipeLeft(); sleep(1); try shot("29-taadil-base")
+        app.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.5)).tap(); sleep(1); try shot("29-taadil-base")
         app.swipeUp(); sleep(1); try shot("30-taadil-bas")
         let shelf = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ناصر القطامي'")).allElementsBoundByIndex.last { $0.isHittable }
         shelf?.tap(); sleep(1); try shot("31-qatami")
         app.swipeDown(velocity: .fast); sleep(1)
-        XCUIApplication().launchArguments = ["-theme", "3"]
         let light = XCUIApplication(); light.launchArguments = ["-theme", "3"]; light.launch(); sleep(3)
         light.buttons["القوائم"].firstMatch.tap(); sleep(1); try shot("32-listes-clair")
         XCTAssertEqual(light.state, .runningForeground)

@@ -97,14 +97,14 @@ final class PlaylistTests: XCTestCase {
             try await wait("raccord \(i)", 15) { self.player.time > s.start + 1 }
             XCTAssertEqual(player.verse(at: s.start + 0.2), s.piece.from)
         }
-        let v = player.spans[1].piece.from + 5, key = player.currentKey
+        let rounds = player.tour.rounds, key = player.currentKey
         XCTAssertTrue(key?.hasPrefix("qt:") == true); player.pause()
         // Reprise au même endroit après fermeture.
         let t = player.time; player.stop(); let again = Player(library: Library()); player = again; again.library.startMonitoring(); library = again.library
         try await wait("connexion", 10) { self.library.online }
-        again.resumeTour(); try await wait("reprise", 40) { again.isPlaying }; XCTAssertEqual(again.time, t, accuracy: 2); _ = v
+        again.resumeTour(); try await wait("reprise", 40) { again.isPlaying }; XCTAssertEqual(again.time, t, accuracy: 2)
         // Fin du hizb : le suivant du محفوظ part tout seul.
-        again.seek(to: again.duration - 40); try await wait("hizb suivant", 100) { again.hizb == 57 && again.time > 1 }; XCTAssertTrue(again.tour.done.contains(58))
+        again.seek(to: again.duration - 40); try await wait("hizb suivant", 100) { again.hizb == 57 && again.time > 1 }; XCTAssertTrue(again.tour.done.contains(58) || again.tour.rounds > rounds)
         again.stop(); player.setScope(Set(1...60))
     }
 

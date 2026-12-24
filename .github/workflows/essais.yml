@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: [Tests/**, UITests/**]
   workflow_dispatch:
+    inputs:
+      seulement: { description: "-only-testing:…", default: "" }
 concurrency:
   group: essais
   cancel-in-progress: true
@@ -25,7 +27,7 @@ jobs:
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID" -b
           xcodebuild test -project Hizb.xcodeproj -scheme Hizb -destination "id=$ID" \
-            -parallel-testing-enabled NO -resultBundlePath essais.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 \
+            -parallel-testing-enabled NO ${{ inputs.seulement }} -resultBundlePath essais.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee essais.log | grep -E "error:|ESSAI|Test Case|TEST|Trop long|Fatal" 
       - name: Ranger les captures dans la branche « captures »
         if: always()
