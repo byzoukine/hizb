@@ -42,9 +42,8 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 
 ## État au 28 décembre 2026
 
-- iPhone : version **1.6 (10)**, installée le 24 décembre vers 18 h 36, valable 7 jours.
-- Version **1.7 (11)** prête, pas encore installée : studio, bouton aux couleurs du thème, bouton rafraîchir, animations. Tous les essais sur iPhone simulé réussis.
+- iPhone : version **1.7 (11)**, installée le 28 décembre vers 14 h 38, valable 7 jours : studio, bouton aux couleurs du thème, bouton rafraîchir, animations. Tous les essais sur iPhone simulé réussis.
 - Widget : confirmé sur son iPhone le 28 décembre.
-- **À vérifier sur son iPhone après installation** : enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
+- **À vérifier avec lui sur son iPhone** : enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
 - Android : terminé, dans `android/`, indépendant de l'iPhone.
 - Studio d'enregistrement : codé, voir `docs/STUDIO.md`.
