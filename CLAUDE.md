@@ -14,6 +14,8 @@ Il écrit en français familier, souvent depuis son téléphone. **Réponds en f
 7. Tout changement d'une donnée enregistrée (UserDefaults, fichiers) doit relire l'ancien format.
 8. Pas de téléchargement depuis YouTube. Sources permises : `docs/SOURCES-AUDIO.md`.
 
+Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMMENCER.md`.
+
 ## Lire selon le besoin
 
 | Fichier | Quand |
