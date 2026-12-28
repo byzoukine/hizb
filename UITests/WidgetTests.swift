@@ -47,8 +47,9 @@ final class WidgetTests: XCTestCase {
         shot("w4-lecture")
         print("ESSAI widget, lecture :", value() & 1, "bouton pause :", home.buttons["إيقاف مؤقت"].exists)
         XCTAssertTrue(home.buttons["إيقاف مؤقت"].waitForExistence(timeout: 20), "le widget suit la lecture")
-        app.activate(); sleep(2)
-        if !app.buttons["المظهر"].isHittable { app.swipeDown(velocity: .fast); sleep(2) }
+        app.activate(); sleep(2); shot("w4b-ouverte")
+        if !app.buttons["المظهر"].isHittable { app.swipeDown(velocity: .fast); sleep(2); shot("w4c-tiree") }
+        if !app.buttons["المظهر"].isHittable { print("ESSAI widget : lecteur resté ouvert"); app.buttons["إغلاق"].firstMatch.tap(); sleep(2); shot("w4d-fermee") }
         app.buttons["المظهر"].tap(); sleep(1)
         app.buttons["عنابي"].tap(); sleep(2)
         XCUIDevice.shared.press(.home); sleep(4)
