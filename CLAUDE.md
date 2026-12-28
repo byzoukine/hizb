@@ -1,0 +1,42 @@
+# الحزب (Hizb)
+
+App iPhone personnelle pour réviser le hifdh en écoutant le Coran par hizb. Un seul utilisateur : son auteur.
+Il écrit en français familier, souvent depuis son téléphone. **Réponds en français, court, sans jargon.** Il découvre Claude Code : explique chaque étape qu'il doit faire lui-même.
+
+## Règles absolues
+
+1. **Ne jamais supprimer l'app de l'iPhone, ni l'installer sous un autre identifiant.** Il perdrait sa khatma, ses stats et ses morceaux. Toujours réinstaller par-dessus. Détails : `CLAUDE.local.md`.
+2. **Le dépôt GitHub est public.** Rien de privé dans un commit : ni `prive/`, ni `CLAUDE.local.md`, ni clé Android, ni e-mail, ni identifiant d'appareil.
+3. **Il tape lui-même ses mots de passe et ses codes**, jamais dans la conversation.
+4. **Interface 100 % en arabe, de droite à gauche, chiffres 1 2 3**, texte coranique en othmani. Polices : Aref Ruqaa, Alexandria, UthmanicHafs, SurahNames. Il a refusé d'autres polices.
+5. **Ne pas redessiner l'accueil ni le menu du bas** sans qu'il le demande. Pas de minuteur, pas de vitesse réglable, pas de répétition aya par aya, pas de juz'.
+6. Rien de distrayant autour du bouton lecture : l'étoile ne tourne pas, pas de points qui tournent. Pas d'icônes à côté des noms de collections dans تعديل.
+7. Tout changement d'une donnée enregistrée (UserDefaults, fichiers) doit relire l'ancien format.
+8. Pas de téléchargement depuis YouTube. Sources permises : `docs/SOURCES-AUDIO.md`.
+
+## Lire selon le besoin
+
+| Fichier | Quand |
+|---|---|
+| `docs/ARCHITECTURE.md` | avant de toucher au code |
+| `docs/PIEGES.md` | avant de compiler, tester ou installer |
+| `docs/STUDIO.md` | **prochain chantier : le studio d'enregistrement** |
+| `docs/SOURCES-AUDIO.md` | pour ajouter ou corriger des tilawat |
+| `CLAUDE.local.md`, `prive/HISTORIQUE.md` | identifiants d'installation, demandes passées et réponses (PC seulement) |
+
+## Travailler
+
+- PC Windows sans Mac : **on ne compile pas ici**. GitHub Actions compile et teste.
+- `git push` sur `main` qui touche `Sources/`, `Resources/`, `Shared/`, `Widget/` ou `project.yml` lance « Compiler l'app » (environ 12 min). Toucher `Tests/` ou `UITests/` lance les essais (40 à 50 min).
+- Nouveaux fichiers Swift dans `Sources/` : pris automatiquement par XcodeGen. Pas de `.xcodeproj` dans le dépôt.
+- À chaque version : augmenter `CFBundleShortVersionString` **et** `CFBundleVersion` aux deux endroits de `project.yml` (app et widget).
+- Skills : `/essais` pour tester, `/installer` pour compiler et mettre sur l'iPhone.
+- Code et commentaires en français, style compact existant. Commits en français.
+- Dire clairement ce qui a été testé et ce qui ne l'a pas été. Le simulateur ne remplace pas son iPhone.
+
+## État au 28 décembre 2026
+
+- iPhone : version **1.6 (10)**, installée le 24 décembre vers 18 h 36, valable 7 jours.
+- **À confirmer avec lui** : le widget suit-il enfin l'app (hizb, thème, bouton) ? Réparé en 1.6, jamais vu fonctionner sur un vrai widget.
+- Android : terminé, dans `android/`, indépendant de l'iPhone.
+- Prochain chantier : le studio d'enregistrement, `docs/STUDIO.md`.

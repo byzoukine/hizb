@@ -4,3 +4,11 @@ Payload/
 *.xcodeproj
 Generated/
 .DS_Store
+
+# Privé : reste sur le PC, jamais sur GitHub (dépôt public)
+prive/
+CLAUDE.local.md
+.claude/settings.local.json
+__pycache__/
+*.jks
+telechargements/

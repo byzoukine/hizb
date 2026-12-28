@@ -4,9 +4,11 @@ App iPhone personnelle pour réviser le Coran par hizb. iOS 17 ou plus récent.
 
 ## Compiler sans Mac
 
-1. Mettre ce dossier dans un dépôt GitHub.
+1. Envoyer le code sur GitHub.
 2. Onglet Actions, « Compiler l'app » : le fichier `Hizb.ipa` est dans les artefacts à la fin.
-3. Installer `Hizb.ipa` sur l'iPhone avec SideStore ou Sideloadly.
+3. Installer `Hizb.ipa` sur l'iPhone avec Sideloadly.
+
+Documentation : `CLAUDE.md`, puis le dossier `docs/`.
 
 ## Ajouter une récitation
 
@@ -16,7 +18,7 @@ Dans l'app : nom de la récitation, puis « Ajouter une récitation ».
 ## Sources
 
 - Découpage des hizbs : paquet npm `quran-meta`, riwaya Hafs, 6236 versets.
-- Audio : everyayah.com, Yasser Ad-Dussary 128 kbps, un fichier par verset.
+- Audio : voir `docs/SOURCES-AUDIO.md`.
 - Premiers mots des hizbs : texte othmani du paquet npm `quran-json`, comparé à `quran-validator`.
 - Versets : police KFGQPC Uthmanic Script HAFS (complexe du Roi Fahd), gratuite, à ne pas modifier ni vendre.
 - Noms de sourates : police `surah-name-v4` du paquet npm `open-quran-view`.

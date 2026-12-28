@@ -1,0 +1,36 @@
+# Pièges déjà rencontrés
+
+## Compilation
+
+- **XcodeGen réécrit les fichiers `.entitlements`.** Avec un `path` sans `properties`, il les vide. C'est ce qui a cassé le widget jusqu'à la 1.5. Les droits se déclarent dans `project.yml`, sous `properties`. `build.yml` refuse de livrer si le droit manque.
+- `project.yml` avait perdu `CFBundleVersion` après un remplacement automatique : relire le fichier après chaque changement de version.
+- Machines `macos-26-intel`. Le dépôt est public parce que les compilations Mac avaient épuisé les minutes gratuites du compte : ne pas le repasser en privé sans prévenir.
+- `brew install xcodegen` peut bloquer 10 à 40 min chez GitHub. Annuler et relancer.
+- Expressions SwiftUI trop longues : « Trop long » à la compilation. Découper.
+
+## Essais
+
+- Un nouvel essai annule le précédent (`concurrency: essais`).
+- Lancer l'app des tests avec `-iconFollows NO`, sinon l'alerte iOS de changement d'icône bloque tout.
+- `testWidgetFollowsApp` : le canal vers le widget est vérifié, puis le test échoue sur l'écran d'accueil du simulateur (délai dépassé en mode édition). Échec connu : la pose du widget n'est pas testée.
+- Un test peut hériter de l'état laissé par le précédent.
+
+## Installation
+
+- Compte Apple gratuit : l'app expire au bout de 7 jours. Expirée, elle ne s'ouvre plus mais **garde ses données**. Réinstaller par-dessus la débloque.
+- Le code « app ID » du journal Sideloadly peut changer d'une semaine à l'autre. Seul l'identifiant de l'app (bundle ID) doit rester le même.
+- « no devices detected » : débrancher, rebrancher, déverrouiller, « Se fier ». Bloqué vers 88 % : l'iPhone attend d'être déverrouillé.
+- Le Wi-Fi de la résidence ne laisse pas le PC voir l'iPhone : câble obligatoire.
+- L'iPhone doit rester en mode développeur.
+
+## Widget
+
+- Des développeurs rapportent que Sideloadly n'accorde pas de dossier partagé (App Group) aux comptes gratuits. D'où le second canal : `notify_set_state`, 64 bits, lisible tant que l'app est en vie, sans droit Apple.
+- Le widget garde le dernier état connu pour quand l'app est fermée, toujours affiché à l'arrêt.
+- S'il affiche « افتح التطبيق » même après ouverture de l'app, aucun canal ne passe.
+
+## Lecture
+
+- Garder les fichiers source en vie pendant l'assemblage de la composition, sinon la lecture ne démarre pas.
+- Les repères de versets de Quran.com pour Ad-Dossari sont parfois décalés : ils ont été recalés sur les silences (`outils/reperes.py`).
+- Télécharger des tranches d'octets : contrôler la durée obtenue.
