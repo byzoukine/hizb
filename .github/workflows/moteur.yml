@@ -1,0 +1,17 @@
+name: Comparer le moteur du studio
+on:
+  push:
+    paths: [Sources/StudioEngine.swift, studio/**, .github/workflows/moteur.yml]
+  workflow_dispatch:
+jobs:
+  comparer:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler le moteur seul
+        run: mkdir -p /tmp/son && swiftc -O -swift-version 5 Sources/StudioEngine.swift studio/comparaison/main.swift -o /tmp/moteur
+      - name: Comparer avec le studio web
+        run: |
+          say -v Majed -o /tmp/voix.wav --data-format=LEF32@48000 "بسم الله الرحمن الرحيم. الحمد لله رب العالمين. الرحمن الرحيم. مالك يوم الدين. إياك نعبد وإياك نستعين. اهدنا الصراط المستقيم." || echo "voix du système absente"
+          node studio/comparaison/comparer.mjs /tmp/moteur /tmp/son /tmp/voix.wav
