@@ -13,15 +13,15 @@ struct StatsView: View {
         let stats = player.stats, s = stats.summary(period)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                header.rise(0)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(grown ? Int(stats.today / 60) : 0)").contentTransition(.numericText()).font(.ui(72, bold: true)).foregroundStyle(theme.gold)
                     Text("دقائق الاستماع اليوم")
                 }
-                .accessibilityElement(children: .combine)
-                periods.padding(.top, 4)
-                total(s)
-                chart(stats.bars(period)).padding(.vertical, 14)
+                .accessibilityElement(children: .combine).rise(1)
+                periods.padding(.top, 4).rise(2)
+                total(s).rise(3)
+                chart(stats.bars(period)).padding(.vertical, 14).rise(4)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                     card("\(s.completed)", "أحزاب كاملة")
                     card("\(s.rounds)", "ختمات")
@@ -30,6 +30,7 @@ struct StatsView: View {
                     card(s.best.map { spoken($0.seconds) } ?? "0 د", s.best.map { "أفضل يوم، \(Stats.short($0.day))" } ?? "أفضل يوم")
                     card("\(s.longest)", "أطول تتابع بالأيام")
                 }
+                .rise(5)
                 HStack {
                     Image(systemName: "flame.fill").foregroundStyle(theme.red)
                     Text("تتابعك الآن: \(stats.streak)").font(.ui(15, bold: true))

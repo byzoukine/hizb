@@ -63,6 +63,11 @@ final class ScreensTests: XCTestCase {
         _ = app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 60)
         sleep(2)
         try shot("9-lecteur")
+        // Nouveau tirage, puis passage au hizb suivant pris en plein mouvement.
+        app.buttons["تلاوة أخرى"].firstMatch.tap(); sleep(3); try shot("9b-rafraichi")
+        let ok = app.alerts.buttons["حسنًا"]
+        if ok.exists { ok.tap(); sleep(1) }
+        app.buttons["الحزب التالي"].firstMatch.tap(); try shot("9c-passage"); sleep(3); try shot("9d-suivant")
         XCUIDevice.shared.press(.home); sleep(4)
         app.activate(); sleep(2)
         try shot("10-retour")
@@ -111,7 +116,18 @@ final class ScreensTests: XCTestCase {
             app.buttons["تعديل"].firstMatch.tap(); sleep(1); try shot("44-barre")
             app.buttons["إنهاء التسجيل"].firstMatch.tap(); sleep(1)
             app.buttons["الاستوديو"].firstMatch.tap(); sleep(3); try shot("45-ecoute")
+            let play = app.buttons["تشغيل"].firstMatch
+            _ = play.waitForExistence(timeout: 5)
+            for _ in 0..<40 where !play.isEnabled { sleep(1) }
+            try shot("45b-pret")
+            app.swipeUp(); sleep(1); try shot("45c-bas")
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'الصدى' AND label CONTAINS '%'")).firstMatch.tap(); sleep(1); try shot("45d-son")
+            app.buttons["المسجد"].firstMatch.tap(); sleep(2); try shot("45e-mosquee")
+            app.buttons["رجوع"].firstMatch.tap(); sleep(1)
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'اخترها'")).firstMatch.tap(); sleep(1); try shot("45f-versets")
             close(app); try shot("46-liste")
+            app.buttons["تعديل"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'مقاطعي'")).allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); try shot("47-maqatii")
         }
         XCTAssertEqual(app.state, .runningForeground)
     }

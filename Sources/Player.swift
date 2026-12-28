@@ -71,6 +71,8 @@ final class Player: NSObject, ObservableObject {
     /// Playlist en cours. Rien : khatma ou écoute libre.
     @Published private(set) var queue: Queue?
     @Published private(set) var track: Track?
+    /// Sens du dernier passage à un autre hizb ou morceau : 1 en avant, −1 en arrière. Pour l'animation.
+    @Published private(set) var heading = 1
     /// Le son se prépare ou se télécharge avant de partir.
     @Published private(set) var loadingKey: String?
     /// La lecture en ligne attend la suite du son.
@@ -156,6 +158,22 @@ final class Player: NSObject, ObservableObject {
     // MARK: Composition
 
     private var drawSettings: [Bool] { [library.baseDraw, library.qatamiDraw] }
+
+    /// Refait le tirage du hizb en cours, sans perdre sa place : la lecture continue au même verset, avec une autre voix.
+    /// Le verset vaut mieux que la minute : rien n'est sauté ni répété, même si les récitations n'ont pas la même vitesse.
+    func redraw() {
+        guard queue == nil, let n = hizb, loadingKey == nil else { return }
+        let v = verse(at: time), low = Quran.bounds(n).lowerBound, begins = spans.first?.piece.from ?? low
+        let voice = spans.last { $0.start <= time + 0.05 }?.piece.passage, hasFile = library.files[n] != nil
+        for _ in 0..<60 {
+            let plan = makePlan(n, from: begins > low ? begins : nil)
+            guard let piece = plan.first(where: { $0.from <= v && v <= $0.to }), piece.passage != voice else { continue }
+            guard hasFile || !plan.contains(where: { $0.passage == nil }) else { continue }
+            open(n, verse: v, plan: plan, inTour: inTour, near: true)
+            return
+        }
+        library.message = "لا توجد تلاوة أخرى لهذه الآيات. فعّل مجموعات أكثر من صفحة تعديل."
+    }
 
     /// Suite des morceaux d'un hizb. À chaque passage possible, tirage au sort entre les récitations et les enregistrements.
     /// `auto` : enchaînement sans l'utilisateur ; on évite alors la récitation si elle n'est pas téléchargée.
@@ -303,8 +321,9 @@ final class Player: NSObject, ObservableObject {
 
     /// Ouvre un hizb : à la minute `at`, ou au verset `verse`. `first` fait commencer la bande plus loin dans le hizb.
     /// `auto` : suite du hizb précédent, sans rien télécharger de la récitation.
-    func open(_ n: Int, at start: Double = 0, verse: Int? = nil, first: Int? = nil, plan: [Piece]? = nil, inTour tourMode: Bool, auto: Bool = false) {
+    func open(_ n: Int, at start: Double = 0, verse: Int? = nil, first: Int? = nil, plan: [Piece]? = nil, inTour tourMode: Bool, auto: Bool = false, near: Bool = false) {
         savePosition(force: true)
+        if let old = hizb, old != n { heading = (n - old + 60) % 60 <= 30 ? 1 : -1 }
         let fresh = plan == nil && verse == nil && start == 0
         let ready = prepared.flatMap { p in
             fresh && p.track == nil && p.hizb == n && p.first == first && p.recitation == library.selectedID && p.passages == library.candidates
@@ -321,7 +340,7 @@ final class Player: NSObject, ObservableObject {
                 library.message = "انتظر حتى ينتهي التنزيل الجاري."
             } else {
                 library.download(n) { [weak self] in
-                    self?.open(n, at: start, verse: verse, first: first, plan: plan, inTour: tourMode)
+                    self?.open(n, at: start, verse: verse, first: first, plan: plan, inTour: tourMode, near: near)
                 }
             }
             return
@@ -334,7 +353,7 @@ final class Player: NSObject, ObservableObject {
             queue = nil
             track = nil
             inTour = tourMode
-            return verse.map { position(of: $0, in: n) } ?? start
+            return verse.map { near ? place(of: $0, in: n) : position(of: $0, in: n) } ?? start
         }
     }
 
@@ -491,6 +510,14 @@ final class Player: NSObject, ObservableObject {
         return span.start + marks[verse - low] - marks[span.piece.from - low]
     }
 
+    /// Comme `position`, mais estime l'endroit dans un morceau dont les versets ne sont pas repérés.
+    private func place(of verse: Int, in hizb: Int) -> Double {
+        guard let span = spans.first(where: { $0.piece.from <= verse && verse <= $0.piece.to }), span.piece.passage != nil, verses(span) == nil
+        else { return position(of: verse, in: hizb) }
+        let share = Continuous.share(of: verse, from: span.piece.from, to: span.piece.to)
+        return share == 0 ? span.start : span.start + max(0, share * span.length - 2)
+    }
+
     /// Verset entendu à cet instant, pour l'affichage. Exact dans la récitation par défaut, estimé dans un morceau ajouté.
     func verse(at t: Double) -> Int {
         guard let hizb else { return tour.verse }
@@ -557,6 +584,7 @@ final class Player: NSObject, ObservableObject {
 
     /// Dans la tournée, on ne passe que par les hizbs appris.
     func step(_ delta: Int) {
+        heading = delta
         if let q = queue {
             // Comme partout : « précédent » reprend d'abord le début du morceau.
             if delta < 0 && time > 5 { seek(to: 0) } else if let next = neighbor(q, delta, ended: false) { openTrack(next, auto: false) }
@@ -679,6 +707,7 @@ final class Player: NSObject, ObservableObject {
 
     private func finished() {
         guard let current = hizb else { return }
+        heading = 1
         if let q = queue {
             if let t = track, t.from...t.to == Quran.bounds(t.hizb) { stats.heard(t.hizb) }
             persistStats()

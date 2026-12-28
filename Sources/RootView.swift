@@ -34,6 +34,8 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @Namespace private var menu
     @State private var showPlayer = false
+    /// Appuis sur chaque onglet, pour faire rebondir son icône.
+    @State private var hops: [Tab: Int] = [:]
 
     private var theme: Theme { Theme.at(themeIndex) }
     private var hasMessage: Binding<Bool> {
@@ -96,17 +98,19 @@ struct RootView: View {
     private func order(_ t: Tab) -> Int { Tab.allCases.firstIndex(of: t) ?? 0 }
     /// La page entre du côté de son icône. Le menu va de droite à gauche.
     private var slide: AnyTransition {
-        still ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(x: forward ? -22 : 22)), removal: .opacity)
+        still ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(x: forward ? -34 : 34)), removal: .opacity)
     }
 
     private func tabButton(_ t: Tab) -> some View {
         let selected = t == tab
         return Button {
             forward = order(t) > order(tab)
+            hops[t, default: 0] += 1
             withAnimation(.snappy(duration: 0.32)) { tab = t }
         } label: {
             Image(systemName: t.icon).symbolVariant(selected ? .fill : .none)
                 .font(.system(size: 21, weight: .medium))
+                .symbolEffect(.bounce, value: hops[t, default: 0])
                 .foregroundStyle(selected ? theme.ink : theme.mut)
                 .frame(width: 54, height: 50)
                 .background { if selected { Capsule().fill(theme.on).matchedGeometryEffect(id: "pill", in: menu) } }
@@ -122,9 +126,14 @@ struct RootView: View {
         return HStack(spacing: 14) {
             Button { showPlayer = true } label: {
                 HStack(spacing: 14) {
-                    Text(player.surah.cal).font(.surah(34)).foregroundStyle(theme.gold).accessibilityHidden(true)
+                    ZStack {
+                        Text(player.surah.cal).font(.surah(34)).foregroundStyle(theme.gold)
+                            .id(player.surah.id).transition(.scale(scale: 0.7).combined(with: .opacity))
+                    }
+                    .animation(.spring(duration: 0.45, bounce: 0.25), value: player.surah.id).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.track?.title ?? "الحزب \(n)، \(player.surah.ar)").font(.ui(15, bold: true)).lineLimit(1)
+                            .contentTransition(.numericText()).animation(.smooth(duration: 0.4), value: player.track?.id ?? "\(n)")
                         Text("\(player.queue?.list.title ?? (player.inTour ? "الختمة" : "استماع حر"))، \(clock(player.time))").font(.ui(13)).foregroundStyle(theme.mut)
                     }
                     Spacer(minLength: 0)

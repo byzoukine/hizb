@@ -162,7 +162,7 @@ struct Medal: View {
                     Circle().fill(RadialGradient(colors: [theme.gold.opacity(0.28 + 0.18 * breath), .clear],
                                                  center: .center, startRadius: 0, endRadius: size * 0.42))
                         .opacity(active ? 1 : 0)
-                    Star().inset(size * 0.115, fill: theme.bg.opacity(0.78), stroke: active ? theme.gold : theme.red)
+                    Star().inset(size * 0.115, fill: theme.bg.opacity(0.78), stroke: theme.gold)
                         .scaleEffect(1 + 0.022 * breath)
                     Star().stroke(theme.gold.opacity(active ? 0.45 : 0), lineWidth: 1)
                         .padding(size * 0.165)
@@ -284,6 +284,18 @@ struct RowPress: ButtonStyle {
     }
 }
 
+/// À l'arrivée sur une page, ses blocs montent doucement l'un après l'autre.
+private struct Rise: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+    let order: Int
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown || still ? 1 : 0).offset(y: shown || still ? 0 : 18)
+            .onAppear { withAnimation(.smooth(duration: 0.45).delay(Double(order) * 0.05)) { shown = true } }
+    }
+}
+
 /// Le bouton s'enfonce légèrement sous le doigt.
 struct Press: ButtonStyle {
     var scale: CGFloat = 0.95
@@ -298,6 +310,8 @@ struct Press: ButtonStyle {
 }
 
 extension View {
+    func rise(_ order: Int) -> some View { modifier(Rise(order: order)) }
+
     /// Les lignes qui entrent ou sortent par le bord de l'écran s'estompent un peu.
     func edgeFade() -> some View {
         scrollTransition(.interactive, axis: .vertical) { content, phase in

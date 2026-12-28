@@ -27,7 +27,7 @@ struct StudioSound: Codable, Equatable, Sendable {
 /// Le fichier est effacé dès son ouverture, il ne peut donc jamais rester derrière.
 final class Samples: @unchecked Sendable {
     let p: UnsafeMutablePointer<Float>
-    let count: Int
+    private(set) var count: Int
     private let bytes: Int
 
     init(count: Int) throws {
@@ -46,6 +46,8 @@ final class Samples: @unchecked Sendable {
         p = map.bindMemory(to: Float.self, capacity: max(1, count))
     }
 
+    /// Le son décodé est un peu plus court que la place réservée.
+    func shrink(to n: Int) { count = min(count, n) }
     deinit { munmap(p, bytes) }
 }
 

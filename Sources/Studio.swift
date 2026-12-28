@@ -11,6 +11,15 @@ struct Take: Codable, Identifiable, Equatable {
     let duration: Double
     /// Secondes de silence au début du fichier : elles serviront à mesurer le bruit de la pièce.
     let silence: Double
+    /// Réglages du son. Rien : ceux d'origine.
+    var sound: StudioSound?
+    /// Début et fin gardés, en secondes dans le fichier. Rien : trouvés par l'analyse.
+    var cut: [Double]?
+    /// Le morceau de مقاطعي tiré de cette prise, une fois ses versets choisis.
+    var passage: String?
+    /// Son et coupe de ce morceau, pour savoir s'il faut le refaire.
+    var mixed: String?
+    var mixedStart: Double?
 }
 
 /// Les prises du studio, dans leur propre dossier, à côté des récitations.
@@ -35,6 +44,7 @@ final class StudioStore: ObservableObject {
             // Index illisible : mis de côté, jamais écrasé.
             else { try? fm.copyItem(at: index, to: self.folder.appendingPathComponent("takes-\(Int(Date().timeIntervalSince1970)).json")) }
         }
+        try? fm.removeItem(at: StudioDesk.folder)
         recorder.store = self
         recover()
         pack()
@@ -61,12 +71,52 @@ final class StudioStore: ObservableObject {
         }
     }
 
+    func edit(_ id: String, _ change: (inout Take) -> Void) {
+        guard let i = takes.firstIndex(where: { $0.id == id }) else { return }
+        var t = takes[i]
+        change(&t)
+        guard t != takes[i] else { return }
+        takes[i] = t
+        persist()
+    }
+
+    /// Le son choisi pour une prise sert aussi aux suivantes.
+    static var usual: StudioSound {
+        get { UserDefaults.standard.data(forKey: "studioSound").flatMap { try? JSONDecoder().decode(StudioSound.self, from: $0) } ?? StudioSound() }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "studioSound") }
+    }
+
+    // MARK: مقاطعي
+
+    func passage(of t: Take, in library: Library) -> Passage? { t.passage.flatMap { library.passage($0) } }
+
+    /// Met le rendu studio dans مقاطعي avec ses versets, ou remplace celui qui y est.
+    @discardableResult
+    func publish(_ id: String, _ render: StudioDesk.Render, from: Int, to: Int, library: Library, player: Player) async throws -> Passage? {
+        guard let t = takes.first(where: { $0.id == id }) else { return nil }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try await StudioAudio.transcode(render.studio, to: tmp, .aac)
+        let old = passage(of: t, in: library)
+        if let old, player.spans.contains(where: { $0.piece.passage == old.id }) { player.stop() }
+        var done = old?.id
+        if let old, old.from == from, old.to == to {
+            if t.mixed != render.key { try await library.replaceAudio(old.id, with: tmp, shift: (t.mixedStart ?? render.start) - render.start) }
+        } else {
+            done = try await library.addPassage(tmp, name: t.name, from: from, to: to, move: true).id
+            if let old { library.deletePassage(old) }
+        }
+        edit(id) { $0.passage = done; $0.mixed = render.key; $0.mixedStart = render.start }
+        return done.flatMap { library.passage($0) }
+    }
+
     @discardableResult
     func add(_ file: URL, total: Double, silence: Double, name: String? = nil) -> Take {
         let now = Date(), c = Calendar(identifier: .gregorian).dateComponents([.day, .month, .hour, .minute], from: now)
         let standard = "تلاوة \(c.day ?? 1)-\(c.month ?? 1) " + String(format: "%d.%02d", c.hour ?? 0, c.minute ?? 0)
-        let t = Take(id: file.deletingPathExtension().lastPathComponent, name: name ?? standard, file: file.lastPathComponent,
+        var t = Take(id: file.deletingPathExtension().lastPathComponent, name: name ?? standard, file: file.lastPathComponent,
                      date: now, duration: total - silence, silence: silence)
+        t.sound = Self.usual
         takes.insert(t, at: 0)
         persist()
         return t
@@ -200,6 +250,64 @@ enum StudioAudio {
         }.value
     }
 
+    enum Format { case lossless, wav, aac }
+
+    /// Écrit un son par blocs entrelacés. Le fichier est complet quand l'objet disparaît.
+    final class Writer {
+        private let file: AVAudioFile
+        private let channels: Int
+        init(_ url: URL, _ format: Format, channels: Int) throws {
+            self.channels = channels
+            var s: [String: Any] = [AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+            switch format {
+            case .lossless: s[AVFormatIDKey] = kAudioFormatAppleLossless; s[AVEncoderBitDepthHintKey] = 24
+            case .aac: s[AVFormatIDKey] = kAudioFormatMPEG4AAC; s[AVEncoderBitRateKey] = 160_000 * channels
+            case .wav:
+                s[AVFormatIDKey] = kAudioFormatLinearPCM; s[AVLinearPCMBitDepthKey] = 24
+                s[AVLinearPCMIsFloatKey] = false; s[AVLinearPCMIsBigEndianKey] = false
+            }
+            file = try AVAudioFile(forWriting: url, settings: s, commonFormat: .pcmFormatFloat32, interleaved: false)
+        }
+        func write(_ s: [Float]) throws {
+            let n = s.count / channels
+            guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(n)), let out = b.floatChannelData else { return }
+            b.frameLength = AVAudioFrameCount(n)
+            for c in 0..<channels { let o = out[c]; for i in 0..<n { o[i] = s[i * channels + c] } }
+            try file.write(from: b)
+        }
+        func write(_ b: AVAudioPCMBuffer) throws { try file.write(from: b) }
+    }
+
+    /// Change le format d'un fichier déjà à 48 kHz : partage, qualité maximale, ou مقاطعي.
+    static func transcode(_ source: URL, to dest: URL, _ format: Format) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try? FileManager.default.removeItem(at: dest)
+            let input = try AVAudioFile(forReading: source), out = try Writer(dest, format, channels: Int(input.processingFormat.channelCount))
+            guard let b = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 65_536) else { throw AppError("تعذر تجهيز الصوت.") }
+            while input.framePosition < input.length {
+                try input.read(into: b)
+                if b.frameLength == 0 { break }
+                try out.write(b)
+            }
+        }.value
+    }
+
+    /// Toute la prise en flottants, dans un fichier temporaire, pour le moteur.
+    static func load(_ url: URL) async throws -> Samples {
+        let (asset, track, _) = try await open(url)
+        let length = try await track.load(.timeRange).duration.seconds
+        return try await Task.detached(priority: .userInitiated) {
+            let room = Int((length + 1) * rate), x = try Samples(count: room)
+            var n = 0
+            try each(asset, track, channels: 1) { s in
+                for v in s where n < room { x.p[n] = v; n += 1 }
+            }
+            guard n > 4800 else { throw AppError("هذا التسجيل فارغ.") }
+            x.shrink(to: n)
+            return x
+        }.value
+    }
+
     /// Hauteur de l'onde en `count` barres, de 0 à 1.
     static func peaks(_ url: URL, from start: Double, count: Int) async -> [Float] {
         guard let (asset, track, _) = try? await open(url), let length = try? await track.load(.timeRange).duration.seconds, length > start else { return [] }
@@ -330,6 +438,8 @@ final class Recorder: ObservableObject {
     /// La prise qui vient d'être rangée, pour l'ouvrir.
     @Published var latest: Take?
     fileprivate weak var store: StudioStore?
+    /// Entendre sa voix dans une salle, au casque filaire seulement.
+    @Published private(set) var echo = false
     private var engine: AVAudioEngine?
     private var capture: Capture?
     private var file: URL?
@@ -371,10 +481,7 @@ final class Recorder: ObservableObject {
             self.capture = capture
             file = url
             rate = format.sampleRate
-            Self.listen(engine.inputNode, format, capture)
-            engine.prepare()
-            try engine.start()
-            self.engine = engine
+            try run(engine, format, capture)
         } catch {
             capture?.close()
             capture = nil
@@ -429,11 +536,37 @@ final class Recorder: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
-        let format = engine.inputNode.outputFormat(forBus: 0)
+        self.engine = nil
+        let fresh = AVAudioEngine(), format = fresh.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate == rate, format.channelCount > 0 else { return false }
+        return (try? run(fresh, format, capture)) != nil
+    }
+
+    private func run(_ engine: AVAudioEngine, _ format: AVAudioFormat, _ capture: Capture) throws {
         Self.listen(engine.inputNode, format, capture)
+        // Sur le haut-parleur, le micro s'entendrait lui-même : retour branché seulement au casque filaire.
+        if wired {
+            let hall = AVAudioUnitReverb()
+            hall.loadFactoryPreset(.largeHall)
+            hall.wetDryMix = 40
+            engine.attach(hall)
+            engine.connect(engine.inputNode, to: hall, format: format)
+            engine.connect(hall, to: engine.mainMixerNode, format: nil)
+            engine.mainMixerNode.outputVolume = echo ? 1 : 0
+        }
         engine.prepare()
-        return (try? engine.start()) != nil
+        try engine.start()
+        self.engine = engine
+    }
+
+    private var wired: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .headphones || $0.portType == .usbAudio }
+    }
+
+    func toggleEcho() {
+        echo.toggle()
+        if active, wired { engine?.mainMixerNode.outputVolume = echo ? 1 : 0 }
+        if !active { notice = echo ? "ضع سماعة سلكية لتسمع صدى المكان وأنت تتلو." : nil }
     }
 
     /// Arrête et range la prise. Trop courte, elle est jetée.
@@ -475,13 +608,114 @@ final class Recorder: ObservableObject {
                 guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
                 Task { @MainActor in self?.pause("توقف التسجيل مؤقتًا. اضغط «متابعة» لتكمل.") }
             },
-            nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.phase == .on, self.engine?.isRunning != true, !self.revive() else { return }
                     self.finish("انقطع الميكروفون، وتسجيلك محفوظ.")
                 }
             },
         ]
+    }
+}
+
+/// Prépare le son studio d'une prise ouverte. Un nouveau réglage arrête le calcul en cours et repart de l'étape utile.
+@MainActor
+final class StudioDesk: ObservableObject {
+    struct Render: Equatable { let studio: URL; let raw: URL; let key: String; let start: Double; let end: Double }
+    /// Drapeau d'arrêt, lu par le moteur sur un autre fil.
+    private final class Halt: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false, shown = -1.0
+        var stopped: Bool { lock.lock(); defer { lock.unlock() }; return on }
+        func stop() { lock.lock(); on = true; lock.unlock() }
+        /// Vrai s'il faut montrer cette avancée : une fois par centième.
+        func passes(_ p: Double) throws -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if on { throw CancellationError() }
+            guard abs(p - shown) >= 0.01 else { return false }
+            shown = p
+            return true
+        }
+    }
+
+    nonisolated static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("studio-ecoute", isDirectory: true)
+    @Published private(set) var analysis: StudioAnalysis?
+    @Published private(set) var ready: Render?
+    /// Avancée du calcul, de 0 à 1. Rien : rien à calculer.
+    @Published private(set) var progress: Double?
+    @Published private(set) var failure: String?
+    private var engine: StudioEngine?
+    private var job: Task<Void, Never>?
+    private var halt = Halt()
+
+    static func key(_ s: StudioSound, _ start: Double, _ end: Double) -> String {
+        "\(s.space.rawValue),\(s.amount),\(s.warm),\(s.clear),\(s.clean ?? -1)," + String(format: "%.3f,%.3f", start, end)
+    }
+
+    /// `soon` : attend un instant, le temps que le doigt ait fini de régler.
+    func prepare(_ url: URL, _ t: Take, soon: Bool = false) {
+        halt.stop()
+        let halt = Halt(), before = job, sound = t.sound ?? StudioSound()
+        self.halt = halt
+        failure = nil
+        progress = progress ?? 0
+        let report: StudioEngine.Progress = { [weak self] p in
+            guard try halt.passes(p) else { return }
+            Task { @MainActor in if let self, self.halt === halt, self.progress != nil { self.progress = p } }
+        }
+        job = Task {
+            await before?.value
+            if soon { try? await Task.sleep(nanoseconds: 300_000_000) }
+            do {
+                if halt.stopped { return }
+                let first = engine == nil
+                if engine == nil {
+                    let x = try await StudioAudio.load(url), silence = t.silence
+                    engine = try await Task.detached(priority: .userInitiated) { try StudioEngine(x, silence: silence) { try report($0 * 0.1) } }.value
+                    analysis = engine?.analysis
+                }
+                guard let engine else { return }
+                let a = engine.analysis, cut = t.cut ?? [max(t.silence, a.start), a.end], start = cut[0], end = max(cut[1], cut[0] + 0.1)
+                let key = Self.key(sound, start, end)
+                if ready?.key != key {
+                    try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+                    let name = UUID().uuidString
+                    let r = Render(studio: Self.folder.appendingPathComponent(name + ".m4a"), raw: Self.folder.appendingPathComponent(name + "-brut.m4a"), key: key, start: start, end: end)
+                    try await Task.detached(priority: .userInitiated) { try Self.make(r, engine, sound) { try report(first ? 0.1 + 0.9 * $0 : $0) } }.value
+                    if halt.stopped { Self.erase(r); return }
+                    if let old = ready { Self.erase(old) }
+                    ready = r
+                }
+            } catch is CancellationError {
+                return
+            } catch { if self.halt === halt { failure = (error as? AppError)?.errorDescription ?? "تعذر تجهيز الصوت. تحقق من المساحة المتاحة." } }
+            if self.halt === halt { progress = nil }
+        }
+    }
+
+    nonisolated private static func make(_ r: Render, _ engine: StudioEngine, _ sound: StudioSound, _ report: @escaping StudioEngine.Progress) throws {
+        do {
+            let voice = try StudioAudio.Writer(r.studio, .lossless, channels: 2)
+            _ = try engine.render(sound, from: r.start, to: r.end, progress: report) { try voice.write($0) }
+            let raw = try StudioAudio.Writer(r.raw, .lossless, channels: 1)
+            try engine.raw(from: r.start, to: r.end) { try raw.write($0) }
+        } catch { erase(r); throw error }
+    }
+    nonisolated private static func erase(_ r: Render) {
+        try? FileManager.default.removeItem(at: r.studio)
+        try? FileManager.default.removeItem(at: r.raw)
+    }
+
+    var busyOrReady: Bool { progress != nil || ready != nil }
+    /// Attend la fin du calcul en cours.
+    func settle() async { await job?.value }
+
+    func close() {
+        halt.stop()
+        if let r = ready { Self.erase(r) }
+        ready = nil
+        progress = nil
+        engine = nil
     }
 }
 
@@ -502,6 +736,15 @@ final class StudioListener: ObservableObject {
         audio?.prepareToPlay()
         audio?.currentTime = start
         time = 0
+    }
+
+    /// Remplace le son sans perdre l'endroit ni couper l'écoute.
+    func swap(_ url: URL, at t: Double) {
+        let on = playing
+        pause()
+        open(url, from: 0)
+        seek(t)
+        if on { play() }
     }
 
     func toggle() { if playing { pause() } else { play() } }

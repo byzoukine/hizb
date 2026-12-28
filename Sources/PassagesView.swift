@@ -35,7 +35,7 @@ struct PassagesView: View {
                 Text("عندما تجد للآيات نفسها أكثر من تلاوة، يختار التطبيق واحدة منها عشوائيًا.")
                     .font(.ui(14)).foregroundStyle(theme.mut).padding(.bottom, 22)
 
-                header("تدخل في القرعة")
+                header("تدخل في القرعة").rise(1)
                 VStack(spacing: 0) {
                     toggle("الترتيل الأساسي", library.selected.name, $baseDraw)
                     if let set = Recordings.dakheel {
@@ -49,7 +49,7 @@ struct PassagesView: View {
                     divider
                     toggle(Qatami.name, "المصحف كاملًا، \(keptQatami) من 60 حزبًا على الجهاز", $qatamiDraw)
                 }
-                .card(theme)
+                .card(theme).rise(2)
                 if !baseDraw {
                     Label("الآيات التي لا توجد لها تلاوة أخرى مفعّلة تُقرأ بالترتيل الأساسي، حتى لا ينقص الحزب.", systemImage: "info.circle")
                         .font(.ui(13)).foregroundStyle(theme.mut).padding(.horizontal, 8).padding(.top, 10).transition(.opacity)
@@ -63,7 +63,7 @@ struct PassagesView: View {
                         .transition(.opacity)
                 }
 
-                header("المجموعات").padding(.top, 28)
+                header("المجموعات").padding(.top, 28).rise(3)
                 VStack(spacing: 0) {
                     link(.haram, title: Pack.haram.name,
                          sub: library.packName == Pack.haram.name ? "جارٍ التنزيل" : "\(haveHaram) من \(totalHaram) سورة على الجهاز",
@@ -83,7 +83,7 @@ struct PassagesView: View {
                     link(.mine, title: "مقاطعي",
                          sub: "\(mine.count) مقطع" + (open > 0 ? " · \(open) يحتاج بدايات الأحزاب" : ""), progress: nil)
                 }
-                .card(theme)
+                .card(theme).rise(4)
             }
             .padding(20)
             .animation(.snappy(duration: 0.35), value: [dakheelDraw, baseDraw, qatamiDraw])
@@ -211,7 +211,9 @@ struct MineView: View {
     @EnvironmentObject var player: Player
     @Environment(\.theme) private var theme
     @State private var adding = false
+    @EnvironmentObject var studio: StudioStore
     @State private var groupToDelete: String?
+    @State private var take: Take?
 
     var body: some View {
         let mine = library.passages.filter { Mine.contains($0) }
@@ -233,6 +235,8 @@ struct MineView: View {
                 if mine.isEmpty {
                     WideButton(title: "إضافة مقطع") { adding = true }.padding(.top, 8)
                 }
+                let waiting = studio.takes.filter { studio.passage(of: $0, in: library) == nil }
+                if !waiting.isEmpty { fromStudio(waiting) }
                 if !loose.isEmpty { PassageList(items: loose) }
                 ForEach(groups, id: \.self) { g in
                     HStack {
@@ -257,6 +261,7 @@ struct MineView: View {
         .scrollIndicators(.hidden)
         .background(theme.bg.ignoresSafeArea())
         .sheet(isPresented: $adding) { AddPassageView().arabic(theme) }
+        .sheet(item: $take) { TakeView(id: $0.id).arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(28) }
         .alert("حذف المجلد كله؟", isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }), presenting: groupToDelete) { g in
             Button("حذف", role: .destructive) {
                 let ids = Set(library.passages.filter { $0.group == g }.map(\.id))
@@ -265,6 +270,31 @@ struct MineView: View {
             }
             Button("إلغاء", role: .cancel) {}
         } message: { g in Text("ستُحذف كل مقاطع «\(g)» وبدايات الأحزاب التي حددتها فيها.") }
+    }
+
+    /// Prises du studio dont les versets restent à choisir : gardées, mais hors tirage.
+    private func fromStudio(_ takes: [Take]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("من الاستوديو، بلا آيات بعد", systemImage: "mic.fill").font(.ui(16, bold: true)).padding(.top, 8)
+            VStack(spacing: 0) {
+                ForEach(takes) { t in
+                    Button { take = t } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t.name).font(.ui(15, bold: true)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text("\(clock(t.duration)) · اختر آياتها لتدخل القرعة").font(.ui(13)).foregroundStyle(theme.gold)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.mut)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 66).contentShape(Rectangle())
+                    }
+                    .buttonStyle(Press(scale: 0.98))
+                    if t.id != takes.last?.id { theme.line.frame(height: 1).padding(.leading, 16) }
+                }
+            }
+            .card(theme)
+        }
     }
 }
 
@@ -385,7 +415,6 @@ struct AddPassageView: View {
     @State private var ayahs = [1, 7]
     @State private var saving = false
     @State private var failure: String?
-    @State private var choosing: Choice?
     /// Enregistré, mais il traverse des hizbs : on demande leurs débuts.
     @State private var added: Passage?
 
@@ -417,8 +446,7 @@ struct AddPassageView: View {
                         .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.off, lineWidth: 1))
                 }
-                end("من", 0)
-                end("إلى", 1)
+                VersePicker(surahs: $surahs, ayahs: $ayahs)
                 Text(failure ?? summary).foregroundStyle(failure != nil || to < from ? theme.red : theme.mut)
                 WideButton(title: saving ? "جارٍ الحفظ" : "حفظ المقطع", disabled: file == nil || to < from || saving, action: save)
             }
@@ -427,12 +455,6 @@ struct AddPassageView: View {
         .background(theme.bg.ignoresSafeArea())
         .onAppear(perform: prefill)
         .onDisappear { listening?.stop() }
-        .sheet(item: $choosing) { c in
-            ChoiceView(choice: c, surah: surahs[c.end], ayah: ayahs[c.end]) { value in
-                if c.ayah { ayahs[c.end] = value } else { choose(value, c.end) }
-            }
-            .arabic(theme)
-        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url):
@@ -448,41 +470,6 @@ struct AddPassageView: View {
         let crossed = Quran.hizb(of: to) - Quran.hizb(of: from)
         return "\(Quran.text(from, to)). عدد الآيات: \(to - from + 1)."
             + (crossed > 0 ? " يمر هذا المقطع بأكثر من حزب، وسنسألك بعد الحفظ متى يبدأ كل حزب." : "")
-    }
-
-    private func end(_ title: String, _ i: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).foregroundStyle(theme.mut)
-            HStack(spacing: 8) {
-                field("\(surahs[i])  \(Quran.shared.surahs[surahs[i] - 1].ar)", "السورة", Choice(end: i, ayah: false))
-                field("\(ayahs[i])", "الآية", Choice(end: i, ayah: true)).frame(width: 110)
-            }
-        }
-    }
-
-    private func field(_ text: String, _ label: String, _ choice: Choice) -> some View {
-        Button { choosing = choice } label: {
-            HStack(spacing: 6) {
-                Text(text).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(theme.mut)
-            }
-            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 50)
-            .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.off, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Press(scale: 0.97))
-        .accessibilityLabel(Text(verbatim: label + (choice.end == 0 ? " من" : " إلى")))
-        .accessibilityIdentifier("choix-\(choice.id)")
-        .accessibilityValue(Text(verbatim: text))
-    }
-
-    /// Choisir la première sourate propose d'abord la sourate entière.
-    private func choose(_ surah: Int, _ i: Int) {
-        surahs[i] = surah
-        ayahs[i] = i == 0 ? 1 : Quran.ayahCounts[surah - 1]
-        if i == 0 { surahs[1] = surah; ayahs[1] = Quran.ayahCounts[surah - 1] }
     }
 
     /// Écoute du fichier, pour reconnaître les versets récités.
@@ -551,6 +538,62 @@ struct AddPassageView: View {
             } catch { failure = error.localizedDescription }
             saving = false
         }
+    }
+}
+
+/// Premier et dernier verset : sourate et aya de chaque côté.
+struct VersePicker: View {
+    @Environment(\.theme) private var theme
+    @Binding var surahs: [Int]
+    @Binding var ayahs: [Int]
+    @State private var choosing: Choice?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            end("من", 0)
+            end("إلى", 1)
+        }
+        .sheet(item: $choosing) { c in
+            ChoiceView(choice: c, surah: surahs[c.end], ayah: ayahs[c.end]) { value in
+                if c.ayah { ayahs[c.end] = value } else { choose(value, c.end) }
+            }
+            .arabic(theme)
+        }
+    }
+
+    private func end(_ title: String, _ i: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).foregroundStyle(theme.mut)
+            HStack(spacing: 8) {
+                field("\(surahs[i])  \(Quran.shared.surahs[surahs[i] - 1].ar)", "السورة", Choice(end: i, ayah: false))
+                field("\(ayahs[i])", "الآية", Choice(end: i, ayah: true)).frame(width: 110)
+            }
+        }
+    }
+
+    private func field(_ text: String, _ label: String, _ choice: Choice) -> some View {
+        Button { choosing = choice } label: {
+            HStack(spacing: 6) {
+                Text(text).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(theme.mut)
+            }
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 50)
+            .background(theme.surf, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.off, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press(scale: 0.97))
+        .accessibilityLabel(Text(verbatim: label + (choice.end == 0 ? " من" : " إلى")))
+        .accessibilityIdentifier("choix-\(choice.id)")
+        .accessibilityValue(Text(verbatim: text))
+    }
+
+    /// Choisir la première sourate propose d'abord la sourate entière.
+    private func choose(_ surah: Int, _ i: Int) {
+        surahs[i] = surah
+        ayahs[i] = i == 0 ? 1 : Quran.ayahCounts[surah - 1]
+        if i == 0 { surahs[1] = surah; ayahs[1] = Quran.ayahCounts[surah - 1] }
     }
 }
 

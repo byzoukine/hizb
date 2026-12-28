@@ -50,11 +50,12 @@ struct PlaylistsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("القوائم").font(.ruqaa(38))
-                card(.favorites, wide: true)
+                card(.favorites, wide: true).rise(1)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                     ForEach([Playlist.base, .dakheel, .haram, .qatami]) { card($0, wide: false) }
                 }
-                card(.mine, wide: true)
+                .rise(2)
+                card(.mine, wide: true).rise(3)
             }
             .padding(20)
         }

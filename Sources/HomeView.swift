@@ -58,6 +58,7 @@ struct HomeView: View {
                     Text("الحزب \(n)").font(.ui(24, bold: true)).foregroundStyle(theme.ink)
                         .contentTransition(.numericText(value: Double(n)))
                     Text(surah.cal).font(.surah(w * 0.215)).foregroundStyle(theme.gold).accessibilityLabel(surah.ar)
+                        .id(surah.id).transition(.scale(scale: 0.8).combined(with: .opacity))
                     Text(surah.id == quran.firstSurah(n).id ? quran.hizb(n).open : surah.open).font(.hafs(w * 0.079)).multilineTextAlignment(.center)
                         .minimumScaleFactor(0.6)
                 }

@@ -9,17 +9,20 @@ struct ScopeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("محفوظي").font(.ruqaa(38))
-                Text("اختر الأحزاب التي تدخل في ختمتك. الباقي يبقى متاحًا للاستماع الحر.").foregroundStyle(theme.mut)
+                Text("محفوظي").font(.ruqaa(38)).rise(0)
+                Text("اختر الأحزاب التي تدخل في ختمتك. الباقي يبقى متاحًا للاستماع الحر.").foregroundStyle(theme.mut).rise(1)
                 HStack(spacing: 8) {
                     quick("الكل") { chosen = Set(1...60) }
                     quick("مسح") { chosen = [] }
                     Spacer()
                     Text("\(chosen.count) من 60").font(.ui(15, bold: true)).foregroundStyle(theme.gold)
+                        .contentTransition(.numericText(value: Double(chosen.count))).animation(.snappy(duration: 0.3), value: chosen.count)
                 }
+                .rise(2)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                     ForEach(1...60, id: \.self) { tile($0) }
                 }
+                .rise(3)
             }
             .padding(20)
         }

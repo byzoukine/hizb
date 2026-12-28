@@ -5,7 +5,11 @@ struct PlayerView: View {
     @EnvironmentObject var player: Player
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var dragging: Double?
+    /// Déplacement du contenu de l'arche sous le doigt.
+    @State private var pull: CGFloat = 0
+    @State private var spins = 0.0
     private let quran = Quran.shared
 
     var body: some View {
@@ -19,24 +23,32 @@ struct PlayerView: View {
                     Button { dismiss() } label: { Image(systemName: "chevron.down").font(.title3.bold()).frame(width: 48, height: 48) }
                         .accessibilityLabel("إغلاق")
                     Spacer()
+                    if player.queue == nil { refresh }
                     HeartButton(size: 48, font: .title2)
                 }
                 .padding(.horizontal, -10)
             }
             ArchScene { w in
-                VStack(spacing: w * 0.03) {
+                ZStack { VStack(spacing: w * 0.03) {
                     Text(surah.cal + quran.icon).font(.surah(w * 0.25)).foregroundStyle(theme.gold)
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .accessibilityLabel("سورة " + surah.ar)
                     Text(opening).font(.hafs(w * (opening.count > 52 ? 0.084 : 0.1)))
                         .multilineTextAlignment(.center).minimumScaleFactor(0.5)
                 }
-                .id(n * 1000 + surah.id)
+                .id(surah.id)
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity))
-                .animation(.smooth(duration: 0.42), value: n * 1000 + surah.id)
+                }
+                .animation(.smooth(duration: 0.42), value: surah.id)
                 .frame(width: w * 0.76, height: w * 0.8)
-                .offset(y: w * 0.07)
+                .modifier(Turn(place: player.track?.id ?? "\(n)", heading: still ? 0 : player.heading, width: w))
+                .offset(x: pull, y: w * 0.07)
+                .opacity(waiting ? 0.4 : 1 - min(0.6, abs(pull) / 260))
+                .scaleEffect(waiting ? 0.96 : 1)
+                .animation(.smooth(duration: 0.3), value: waiting)
             }
+            .contentShape(Rectangle())
+            .simultaneousGesture(swipe)
             Text(player.track?.title ?? "الحزب \(n)").font(.ruqaa(27)).lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText(value: Double(n))).animation(.smooth(duration: 0.4), value: n)
             Group {
@@ -53,6 +65,7 @@ struct PlayerView: View {
                 }
             }
             .foregroundStyle(theme.mut)
+            .contentTransition(.opacity).animation(.smooth(duration: 0.35), value: player.currentKey)
             transport.environment(\.layoutDirection, .leftToRight)
             if player.queue != nil {
                 HStack(spacing: 10) {
@@ -72,6 +85,38 @@ struct PlayerView: View {
                                             set: { if !$0 { library.message = nil } })) {
             Button("حسنًا") {}
         } message: { Text(library.message ?? "") }
+    }
+
+    /// Un autre hizb se prépare : le contenu s'efface à moitié en attendant.
+    private var waiting: Bool { player.queue == nil && player.loadingKey.map { $0 != "hizb-\(player.hizb ?? 0)" } ?? false }
+
+    /// Glisser l'arche : vers la gauche, le suivant ; vers la droite, le précédent. Du même côté que les flèches.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onChanged { g in
+                guard pull != 0 || abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
+                pull = g.translation.width * 0.55
+            }
+            .onEnded { g in
+                let far = g.predictedEndTranslation.width, moved = pull != 0
+                withAnimation(.spring(duration: 0.4, bounce: 0.2)) { pull = 0 }
+                if moved && abs(far) > 120 { player.step(far < 0 ? 1 : -1) }
+            }
+    }
+
+    /// Nouveau tirage, au même verset.
+    private var refresh: some View {
+        Button {
+            withAnimation(still ? nil : .spring(duration: 0.8, bounce: 0.25)) { spins += 1 }
+            player.redraw()
+        } label: {
+            Image(systemName: "arrow.clockwise").font(.title2).foregroundStyle(theme.mut)
+                .rotationEffect(.degrees(spins * 360))
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(Press(scale: 0.88)).disabled(player.hizb == nil || player.isLoading)
+        .sensoryFeedback(.impact(weight: .light), trigger: spins)
+        .accessibilityLabel("تلاوة أخرى")
     }
 
     private func origin(_ p: Passage) -> String {
@@ -121,8 +166,7 @@ struct PlayerView: View {
     }
 
     private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.title2).frame(width: 46, height: 56).contentShape(Rectangle()) }
-            .buttonStyle(Press()).accessibilityLabel(label)
+        HopButton(icon: name, label: label, action: action)
     }
 
     private func pill(_ title: String, image: String?, on: Bool, action: @escaping () -> Void) -> some View {
@@ -138,5 +182,37 @@ struct PlayerView: View {
         }
         .buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: on)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Passage d'un hizb à l'autre : l'ancien sort d'un côté pendant que le nouveau arrive de l'autre.
+private struct Turn: ViewModifier {
+    let place: String
+    let heading: Int
+    let width: CGFloat
+    func body(content: Content) -> some View {
+        ZStack { content.id(place).transition(turn) }
+            .animation(.spring(duration: 0.55, bounce: 0.16), value: place)
+    }
+    private var turn: AnyTransition {
+        guard heading != 0 else { return .opacity }
+        let x = width * 0.62 * CGFloat(heading), small = AnyTransition.scale(scale: 0.8).combined(with: .opacity)
+        return .asymmetric(insertion: small.combined(with: .offset(x: x)), removal: small.combined(with: .offset(x: -x)))
+    }
+}
+
+/// Bouton de transport : l'icône rebondit à chaque appui.
+struct HopButton: View {
+    let icon: String
+    let label: String
+    var width: CGFloat = 46
+    let action: () -> Void
+    @State private var taps = 0
+    var body: some View {
+        Button { taps += 1; action() } label: {
+            Image(systemName: icon).font(.title2).symbolEffect(.bounce, value: taps)
+                .frame(width: width, height: 56).contentShape(Rectangle())
+        }
+        .buttonStyle(Press()).accessibilityLabel(label)
     }
 }

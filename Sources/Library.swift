@@ -414,6 +414,29 @@ final class Library: ObservableObject {
     }
 
     /// Le fichier n'est effacé que si plus aucun morceau ne s'en sert.
+    /// Change le son d'un morceau en gardant ses versets, ses favoris et ses débuts de hizb, décalés de `shift` secondes.
+    func replaceAudio(_ id: String, with source: URL, shift: Double) async throws {
+        let sound = try await SoundProfile.measure(source)
+        guard let i = passages.firstIndex(where: { $0.id == id }) else { return }
+        let old = passages[i]
+        var p = Passage(id: old.id, name: old.name, file: UUID().uuidString + "." + source.pathExtension.lowercased(), from: old.from, to: old.to,
+                        start: sound.start, end: sound.end, level: sound.level)
+        p.group = old.group
+        p.source = old.source
+        let cuts = (old.cuts ?? [:]).mapValues { $0 + shift }.filter { $0.value > p.start + 1 && $0.value < p.end - 1 }
+        p.cuts = cuts.isEmpty ? nil : cuts
+        try FileManager.default.moveItem(at: source, to: url(of: p))
+        passages[i] = p
+        persist()
+        if !passages.contains(where: { $0.file == old.file }) { try? FileManager.default.removeItem(at: url(of: old)) }
+    }
+
+    func renamePassage(_ id: String, _ name: String) {
+        guard let i = passages.firstIndex(where: { $0.id == id }), passages[i].name != name else { return }
+        passages[i].name = name
+        persist()
+    }
+
     func deletePassage(_ p: Passage) {
         passages.removeAll { $0.id == p.id }
         if !passages.contains(where: { $0.file == p.file }) { try? FileManager.default.removeItem(at: url(of: p)) }

@@ -72,3 +72,98 @@ final class StudioTests: XCTestCase {
         let none = await store.bring(bad); XCTAssertNil(none); XCTAssertNotNil(store.message)
     }
 }
+
+/// Le chemin complet d'une prise : rendu studio, coupe, versets, tirage, export. Et le nouveau tirage du lecteur.
+@MainActor
+final class StudioDeskTests: XCTestCase {
+    private func voice(_ seconds: Double) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("voix-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!, n = Int(seconds * 48_000)
+        let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
+        b.frameLength = AVAudioFrameCount(n)
+        for i in 0..<n {
+            let t = Double(i) / 48_000, on = t > 1 && t < seconds - 1 && t.truncatingRemainder(dividingBy: 0.6) < 0.45
+            let tone = (1...8).reduce(0.0) { $0 + sin(2 * .pi * 140 * Double($1) * t) / Double($1) }
+            b.floatChannelData![0][i] = Float((on ? 0.12 * tone : 0) + Double.random(in: -0.0008...0.0008))
+        }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: b)
+        return url
+    }
+
+    func testTakeToDraw() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("desk-\(UUID().uuidString)", isDirectory: true)
+        let store = StudioStore(folder: dir), library = Library(), player = Player(library: library), desk = StudioDesk()
+        let brought = await store.bring(try voice(8)), t = try XCTUnwrap(brought)
+        desk.prepare(store.url(of: t), t)
+        await desk.settle()
+        XCTAssertNil(desk.failure); XCTAssertNil(desk.progress)
+        let first = try XCTUnwrap(desk.ready), a = try XCTUnwrap(desk.analysis)
+        XCTAssertTrue(a.voiced); XCTAssertEqual(a.start, 0.8, accuracy: 0.4)
+        let measured = try await SoundProfile.measure(first.studio)
+        XCTAssertGreaterThan(measured.level, -26)
+        // Un réglage changé en plein calcul : seul le dernier compte.
+        store.edit(t.id) { $0.sound = StudioSound(space: .haram, amount: 56) }
+        desk.prepare(store.url(of: t), store.takes[0])
+        store.edit(t.id) { $0.sound = StudioSound(space: .cabine, amount: 45); $0.cut = [2, 6] }
+        desk.prepare(store.url(of: t), store.takes[0])
+        await desk.settle()
+        let last = try XCTUnwrap(desk.ready)
+        XCTAssertTrue(last.key.hasPrefix("cabine")); XCTAssertEqual(last.start, 2)
+        let file = try AVAudioFile(forReading: last.studio)
+        XCTAssertEqual(file.processingFormat.channelCount, 2)
+        XCTAssertGreaterThan(Double(file.length) / 48_000, 4)
+
+        // Versets, tirage, puis autre son sans perdre le morceau.
+        let from = Quran.verse(112, 1), to = Quran.verse(112, 4)
+        let made = try await store.publish(t.id, last, from: from, to: to, library: library, player: player), p = try XCTUnwrap(made)
+        XCTAssertTrue(library.candidates.contains { $0.id == p.id })
+        XCTAssertEqual(p.from, from)
+        XCTAssertEqual(StudioStore(folder: dir).takes[0].passage, p.id)
+        store.edit(t.id) { $0.sound = StudioSound(space: .studio, amount: 20) }
+        desk.prepare(store.url(of: t), store.takes[0])
+        await desk.settle()
+        let again = try await store.publish(t.id, try XCTUnwrap(desk.ready), from: from, to: to, library: library, player: player)
+        XCTAssertEqual(again?.id, p.id); XCTAssertNotEqual(again?.file, p.file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: library.url(of: p).path))
+
+        for format in [StudioAudio.Format.aac, .wav] {
+            let out = dir.appendingPathComponent(format == .wav ? "x.wav" : "x.m4a")
+            try await StudioAudio.transcode(try XCTUnwrap(desk.ready).studio, to: out, format)
+            let f = try AVAudioFile(forReading: out)
+            XCTAssertEqual(f.fileFormat.channelCount, 2)
+            if format == .wav { XCTAssertEqual(f.fileFormat.settings[AVLinearPCMBitDepthKey] as? Int, 24) }
+        }
+        if let now = library.passage(p.id) { library.deletePassage(now) }
+        desk.close()
+        XCTAssertNil(desk.ready)
+    }
+
+    /// Le bouton rafraîchir : même verset, autre voix ; et un message quand il n'y a rien d'autre.
+    func testRedraw() async throws {
+        let library = Library(), player = Player(library: library)
+        for p in library.passages { library.deletePassage(p) }
+        for k in ["dakheelDraw", "haramDraw", "qatamiDraw"] { UserDefaults.standard.set(false, forKey: k) }
+        UserDefaults.standard.set(true, forKey: "mineDraw"); UserDefaults.standard.set(true, forKey: "baseDraw")
+        defer { for k in ["dakheelDraw", "haramDraw", "qatamiDraw", "mineDraw", "baseDraw"] { UserDefaults.standard.removeObject(forKey: k) } }
+        let all = Quran.bounds(60), url = try voice(12)
+        let one = try await library.addPassage(url, name: "un", from: all.lowerBound, to: all.upperBound)
+        player.open(60, plan: [Piece(passage: one.id, from: all.lowerBound, to: all.upperBound)], inTour: false)
+        for _ in 0..<100 where !player.isPlaying { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(player.isPlaying)
+        player.seek(to: player.duration / 2)
+        let before = player.verse(at: player.time)
+        if library.files[60] == nil {
+            // Sans la récitation de fond sur l'appareil, aucune autre voix : on le dit, et la lecture ne bouge pas.
+            player.redraw()
+            XCTAssertNotNil(library.message); library.message = nil
+        }
+        let two = try await library.addPassage(url, name: "deux", from: all.lowerBound, to: all.upperBound)
+        player.redraw()
+        for _ in 0..<100 where player.currentPassage?.id != two.id && player.loadingKey != nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertNotEqual(player.currentPassage?.id, one.id)
+        XCTAssertEqual(Double(player.verse(at: player.time)), Double(before), accuracy: 25)
+        XCTAssertGreaterThan(player.time, player.duration * 0.2)
+        player.stop()
+        for p in library.passages { library.deletePassage(p) }
+    }
+}
