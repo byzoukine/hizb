@@ -1,4 +1,6 @@
-# Prochain chantier : le studio d'enregistrement
+# Le studio d'enregistrement
+
+Codé le 28 décembre 2026 (app 1.7). Code : `Studio.swift`, `StudioEngine.swift`, `StudioView.swift` ; essais : `Tests/StudioTests.swift`.
 
 ## Demande (décidée, ne pas reposer ces questions)
 
@@ -42,21 +44,15 @@
 
 **À ne pas refaire** : le débruiteur par IA (DeepFilterNet) effaçait les madd, les notes tenues. La première version, trop sèche, a été jugée trop loin du studio.
 
-## Intégration conseillée dans l'app
+## Vérifier le moteur
 
-1. **Menu** : un cas de plus dans `Tab`, en dernier, avec l'icône du micro. Six boutons de 60 points débordent sur un petit iPhone : réduire un peu la largeur, sans changer le style du menu. Pendant un enregistrement, changer d'onglet ne doit pas l'arrêter.
-2. **Micro** : ajouter `NSMicrophoneUsageDescription` (en arabe) dans `project.yml`, sinon iOS ferme l'app au premier enregistrement.
-3. **Session audio** : mettre la khatma en pause, passer en `.playAndRecord` avec le mode `.measurement` (le moins de traitement par iOS), sans micro Bluetooth. **Remettre `.playback` en sortant**, sinon la lecture écran verrouillé casse. Gérer appel entrant et écran verrouillé. Enregistrer au fil de l'eau dans un fichier, pour ne rien perdre si l'app est fermée. Surveiller la place libre : son iPhone est souvent presque plein.
-4. **Moteur** : porter `dsp.js` en Swift avec Accelerate (vDSP), hors du fil principal et **par blocs, lus et écrits sur le disque** : sans limite de durée, garder toute la prise en mémoire ferait fermer l'app (une heure brute pèse environ 700 Mo en flottants). Montrer la progression. JavaScriptCore dans une app n'a pas de JIT, donc serait trop lent. Une `WKWebView` cachée avec le moteur d'origine peut servir de solution de secours.
-5. **Vérifier le portage** : même fichier dans `reference.mjs` et dans la version Swift. Comparer durée, LUFS, crête, spectre par bande et gain. Le tirage aléatoire des salles est à graine fixe (7) : il doit donner la même salle. Mettre ces comparaisons dans `Tests/`.
-6. **Stockage** : dossier à part, à côté des autres données, sans toucher aux formats existants. Garder la prise brute, compressée sans perte (ALAC), pour pouvoir changer les réglages plus tard.
-7. **مقاطعي** : `Passage` exige des versets. Ajouter un état « versets à choisir » sans casser les données existantes. Réutiliser ce qui existe : le sélecteur de sourate et d'aya de l'ajout d'un MP3 (`PassagesView.swift`), et `CutsView.swift` si la prise traverse plusieurs hizbs. C'est le rendu studio qui passe dans le tirage, avec sa mesure de volume.
-8. **Simulateur** : pas de vrai micro. Tester avec l'import, puis faire l'essai du micro sur son iPhone.
+`.github/workflows/moteur.yml` (« Comparer le moteur du studio », environ 1 min) compile `StudioEngine.swift` seul et compare sa sortie avec `dsp.js`, échantillon par échantillon, sur 6 cas : les 4 salles, avec et sans bruit, avec et sans nettoyage, prise de plus de 3 min. Il échoue si l'écart dépasse −60 dB. Premier passage, le 28 décembre 2026 : −138 dB, soit l'arrondi du dernier bit. Il se lance à chaque changement du moteur.
 
-## Ordre de travail
+## Choix faits en codant
 
-1. Maquette des écrans, dans le style de l'app, à lui montrer avant de coder.
-2. Bouton, page, enregistrement et import, écoute du son brut. Installer et essayer sur l'iPhone.
-3. Moteur Swift, vérifié contre la référence.
-4. Réglages, coupe, export, liste, arrivée dans مقاطعي et choix des versets.
-5. Essais, installation, écoute avec lui.
+- Les versets se choisissent avec le sélecteur de l'ajout d'un MP3 (sourate et aya de chaque côté), pour une prise qui couvre plusieurs sourates.
+- « Versets à choisir » n'est pas un `Passage` : la prise reste dans `takes.json`, et مقاطعي montre celles qui attendent. Le format des morceaux ne change pas.
+- Dans مقاطعي, le rendu est en AAC 320 kbit/s. Changer le son ou la coupe met à jour ce morceau en fermant la page, avec le même identifiant, donc sans perdre favoris ni débuts de hizb.
+- Supprimer une prise du studio ne supprime pas le morceau déjà mis dans مقاطعي.
+- الصدى في السماعة : réverbération d'iOS, au casque filaire seulement. Elle ne va pas dans l'enregistrement.
+- Le moteur garde ses étapes sur le disque : il faut environ 3 fois la taille brute (700 Mo par heure et par étape), sinon un message le dit.

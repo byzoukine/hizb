@@ -10,7 +10,7 @@
 
 ## Essais
 
-- Un nouvel essai annule le précédent (`concurrency: essais`).
+- Un essai relancé annule le même en cours. Des essais partiels différents (`-f seulement=…`) tournent en même temps ; leurs captures sont dans l'artefact `essais` de chaque passage (`gh run download <id> -n essais`), pas dans la branche `captures`.
 - Lancer l'app des tests avec `-iconFollows NO`, sinon l'alerte iOS de changement d'icône bloque tout.
 - `testWidgetFollowsApp` : le canal vers le widget est vérifié, puis le test échoue sur l'écran d'accueil du simulateur (délai dépassé en mode édition). Échec connu : la pose du widget n'est pas testée.
 - Un test peut hériter de l'état laissé par le précédent.

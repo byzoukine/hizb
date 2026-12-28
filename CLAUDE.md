@@ -24,7 +24,7 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 |---|---|
 | `docs/ARCHITECTURE.md` | avant de toucher au code |
 | `docs/PIEGES.md` | avant de compiler, tester ou installer |
-| `docs/STUDIO.md` | **prochain chantier : le studio d'enregistrement** |
+| `docs/STUDIO.md` | le studio d'enregistrement et son moteur audio |
 | `docs/SOURCES-AUDIO.md` | pour ajouter ou corriger des tilawat |
 | `CLAUDE.local.md`, `prive/HISTORIQUE.md` | identifiants d'installation, demandes passées et réponses (PC seulement) |
 

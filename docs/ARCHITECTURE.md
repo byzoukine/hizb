@@ -9,14 +9,14 @@ SwiftUI, iOS 17+, iPhone, portrait. Projet généré par XcodeGen depuis `projec
 - **محفوظي** : les hizbs appris. La tournée ne passe que par eux.
 - **Piece** : un bout de lecture, de tel verset à tel verset ; `passage` vaut `nil` pour la récitation de base.
 - **Passage** : un enregistrement qui couvre des versets, avec début et fin de la voix, volume, débuts de hizb (`cuts`) et repères par aya (`marks`).
-- **Tirage** (`Player.makePlan`) : à chaque endroit où commence un morceau ou une partie de morceau, choix au hasard entre toutes les versions des mêmes versets. Une seule voix de fond par sourate. Le plan est enregistré : pause et reprise ne retirent pas au sort. Si la récitation de base est désactivée, elle comble quand même les versets qu'aucune autre source activée ne couvre.
+- **Tirage** (`Player.makePlan`) : à chaque endroit où commence un morceau ou une partie de morceau, choix au hasard entre toutes les versions des mêmes versets. Une seule voix de fond par sourate. Le plan est enregistré : pause et reprise ne retirent pas au sort. Le bouton rafraîchir du lecteur (`Player.redraw`) refait le tirage et reprend au même verset, avec une autre voix que celle entendue. Si la récitation de base est désactivée, elle comble quand même les versets qu'aucune autre source activée ne couvre.
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
 | `HizbApp.swift` | démarrage, `Library` et `Player` partagés |
-| `RootView.swift` | menu du bas (`Tab` : khatma, stats, scope, lists, edit), mini-lecteur, `HizbRow` |
+| `RootView.swift` | menu du bas (`Tab` : khatma, stats, scope, lists, edit, studio), mini-lecteur, barre « يسجّل الآن », `HizbRow` |
 | `HomeView.swift` | accueil : arche, grand bouton, liste des hizbs, choix du thème et de l'icône |
 | `PlayerView.swift` | lecteur plein écran |
 | `Player.swift` | moteur : plan, assemblage `AVMutableComposition`, enchaînement sans coupure (élément suivant préparé d'avance), playlists, écran verrouillé, widget |
@@ -24,6 +24,9 @@ SwiftUI, iOS 17+, iPhone, portrait. Projet généré par XcodeGen depuis `projec
 | `Playlists.swift` / `PlaylistsView.swift` | القطامي, `Track`, `Playlist`, clés / onglet القوائم, cœur |
 | `PassagesView.swift` | onglet تعديل : tirage, collections, مقاطعي, ajout d'un MP3 |
 | `CutsView.swift` | بدايات الأحزاب : l'utilisateur donne l'instant de chaque hizb, l'app estime puis cale sur le silence (±0,7 s) |
+| `Studio.swift` | studio : prises (`Take`, `StudioStore`), micro (`Recorder`, `Capture`), rendu en arrière-plan (`StudioDesk`), formats (`StudioAudio`) |
+| `StudioEngine.swift` | moteur du son, portage de `studio/dsp.js`. **Toute modification se fait des deux côtés** |
+| `StudioView.swift` | page الاستوديو, écoute et coupe, réglages du son, choix des versets |
 | `Sound.swift` | mesure : début et fin de la voix, volume, creux de silence |
 | `Quran.swift` | découpage des hizbs, récitation continue (`Continuous`) |
 | `Stats.swift` / `StatsView.swift` | statistiques par période |
@@ -40,15 +43,16 @@ SwiftUI, iOS 17+, iPhone, portrait. Projet généré par XcodeGen depuis `projec
 
 ## Réglages enregistrés (UserDefaults)
 
-`tour`, `stats`, `recitations`, `recitation`, `passages`, `favorites`, `dakheelCache`, `theme`, `iconFollows`, `listShuffle`, `listLoop` (0 non, 1 tout, 2 un), `listContinues`.
+`tour`, `stats`, `recitations`, `recitation`, `passages`, `favorites`, `dakheelCache`, `theme`, `iconFollows`, `listShuffle`, `listLoop` (0 non, 1 tout, 2 un), `listContinues`, `studioSound` (dernier son choisi dans le studio).
 Tirage : `baseDraw`, `dakheelDraw`, `haramDraw`, `mineDraw` (vrais par défaut), `qatamiDraw` (**faux** par défaut).
 
 ## Audio sur l'iPhone
 
 - `Application Support/Recitations/` : récitation de base, `passages/`, `qatami/`. Exclu de la sauvegarde iCloud.
+- `Application Support/Studio/` : prises du studio, brutes, en ALAC, et `takes.json`. Pendant la prise : CAF 24 bits, récupéré au démarrage si l'app a été fermée d'un coup. Sauvegardé par iCloud, contrairement aux récitations.
 - `Caches/dakheel/` : tilawat écoutées en ligne, 1 Go au maximum, les plus anciennes s'effacent.
 - En ligne, Dakheel et القطامي sont récupérés juste avant de jouer ; le Haram est lu en streaming dans sa playlist. Hors ligne, seulement ce qui est sur l'iPhone. Si le réseau coupe, la récitation de base remplace.
-- Session audio : `.playback`, dans `Player.swift`, `PassagesView.swift` et `CutsView.swift`.
+- Session audio : `.playback`, dans `Player.swift`, `PassagesView.swift` et `CutsView.swift`. Pendant une prise seulement : `.playAndRecord`, mode `.measurement`, sans Bluetooth ; `Recorder` remet `.playback` à la fin.
 
 ## Android
 
