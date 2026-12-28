@@ -7,7 +7,8 @@ on:
     inputs:
       seulement: { description: "-only-testing:…", default: "" }
 concurrency:
-  group: essais
+  # Des essais partiels différents tournent en même temps ; le même, relancé, remplace l'ancien.
+  group: essais-${{ inputs.seulement }}
   cancel-in-progress: true
 permissions:
   contents: write
@@ -29,8 +30,12 @@ jobs:
           xcodebuild test -project Hizb.xcodeproj -scheme Hizb -destination "id=$ID" \
             -parallel-testing-enabled NO ${{ inputs.seulement }} -resultBundlePath essais.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee essais.log | grep -E "error:|ESSAI|Test Case|TEST|Trop long|Fatal" 
-      - name: Ranger les captures dans la branche « captures »
+      - name: Garder les captures et le journal de cet essai
         if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: essais, path: "/tmp/captures\nessais.log" }
+      - name: Ranger les captures dans la branche « captures »
+        if: always() && !inputs.seulement
         run: |
           mkdir sortie && cp -R /tmp/captures sortie/ && cp essais.log sortie/
           cd sortie && git init -q -b captures && git add -A
