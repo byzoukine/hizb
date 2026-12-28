@@ -13,7 +13,8 @@
 - Essais sur `macos-26` (Apple) : bien plus rapides, mais GitHub en manque parfois, et l'essai échoue au bout de 15 min sans avoir commencé (« not acquired by Runner »). Relancer avec `-f machine=macos-26-intel` : disponible, mais si lent que des essais d'écran dépassent leurs délais.
 - Un essai relancé annule le même en cours. Des essais partiels différents (`-f seulement=…`) tournent en même temps ; leurs captures sont dans l'artefact `essais` de chaque passage (`gh run download <id> -n essais`), pas dans la branche `captures`.
 - Lancer l'app des tests avec `-iconFollows NO`, sinon l'alerte iOS de changement d'icône bloque tout.
-- `testWidgetFollowsApp` : le canal vers le widget est vérifié, puis le test échoue sur l'écran d'accueil du simulateur (délai dépassé en mode édition). Échec connu : la pose du widget n'est pas testée.
+- `testWidgetFollowsApp` passe sur `macos-26` dans l'essai complet. Lancé seul, il échoue : aucun hizb n'est encore téléchargé, la lecture part trop tard. Sur `macos-26-intel`, il dépasse ses délais.
+- `testDownloadPlayAndPassage` a mesuré une fois un raccord lent (9,6 s au lieu de 6) sur une machine chargée ; 6 répétitions sur 6 bonnes ensuite. Pour répéter un essai : ajouter `-test-iterations 6` à `seulement`.
 - Un test peut hériter de l'état laissé par le précédent.
 
 ## Installation
