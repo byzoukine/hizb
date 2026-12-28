@@ -4,6 +4,7 @@ import SwiftUI
 struct HizbApp: App {
     @StateObject private var library: Library
     @StateObject private var player: Player
+    @StateObject private var studio = StudioStore()
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -18,6 +19,7 @@ struct HizbApp: App {
             RootView()
                 .environmentObject(library)
                 .environmentObject(player)
+                .environmentObject(studio)
         }
         .onChange(of: phase) { _, new in
             if new != .active { player.savePosition(force: true) }

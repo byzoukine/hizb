@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Tab: CaseIterable {
-    case khatma, stats, scope, lists, edit
+    case khatma, stats, scope, lists, edit, studio
     var title: String {
         switch self {
         case .khatma: return "الختمة"
@@ -9,6 +9,7 @@ enum Tab: CaseIterable {
         case .scope: return "محفوظي"
         case .lists: return "القوائم"
         case .edit: return "تعديل"
+        case .studio: return "الاستوديو"
         }
     }
     var icon: String {
@@ -18,6 +19,7 @@ enum Tab: CaseIterable {
         case .scope: return "bookmark"
         case .lists: return "music.note.list"
         case .edit: return "pencil"
+        case .studio: return "mic"
         }
     }
 }
@@ -25,6 +27,7 @@ enum Tab: CaseIterable {
 struct RootView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
+    @EnvironmentObject var studio: StudioStore
     @AppStorage("theme") private var themeIndex = 0
     @State private var tab = Tab.khatma
     @State private var forward = true
@@ -49,6 +52,7 @@ struct RootView: View {
                 case .scope: ScopeView().transition(slide)
                 case .lists: PlaylistsView().transition(slide)
                 case .edit: PassagesView().transition(slide)
+                case .studio: StudioView().transition(slide)
                 }
             }
             // Le contenu s'efface avant de passer sous l'heure.
@@ -59,8 +63,10 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
-                if player.hizb != nil { miniPlayer.transition(.move(edge: .bottom).combined(with: .opacity)) }
-                HStack(spacing: 4) {
+                if studio.recording {
+                    if tab != .studio { RecorderBar(recorder: studio.recorder) { tab = .studio }.transition(.opacity) }
+                } else if player.hizb != nil { miniPlayer.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                HStack(spacing: 2) {
                     ForEach(Tab.allCases, id: \.self) { tabButton($0) }
                 }
                 .padding(5)
@@ -68,6 +74,7 @@ struct RootView: View {
                 .shadow(color: .black.opacity(theme.light ? 0.13 : 0.5), radius: 13, y: 8)
             }
             .animation(.snappy(duration: 0.35), value: player.hizb == nil)
+            .animation(.snappy(duration: 0.35), value: studio.recording)
             .padding(.bottom, 6).padding(.top, 24)
             .frame(maxWidth: .infinity)
             .background(LinearGradient(colors: [theme.bg.opacity(0), theme.bg], startPoint: .top, endPoint: .center).ignoresSafeArea())
@@ -77,6 +84,8 @@ struct RootView: View {
             if old == nil && new != nil && player.queue == nil { showPlayer = true }
             if new == nil { showPlayer = false }
         }
+        // Une lecture lancée pendant une prise (liste, widget) l'arrête et la range.
+        .onChange(of: player.isPlaying) { _, on in if on { studio.recorder.finish() } }
         .sensoryFeedback(.selection, trigger: tab)
         .alert("الحزب", isPresented: hasMessage) { Button("حسنًا") {} } message: { Text(library.message ?? "") }
         .arabic(theme)
@@ -99,7 +108,7 @@ struct RootView: View {
             Image(systemName: t.icon).symbolVariant(selected ? .fill : .none)
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(selected ? theme.ink : theme.mut)
-                .frame(width: 60, height: 50)
+                .frame(width: 54, height: 50)
                 .background { if selected { Capsule().fill(theme.on).matchedGeometryEffect(id: "pill", in: menu) } }
                 .contentShape(Capsule())
         }

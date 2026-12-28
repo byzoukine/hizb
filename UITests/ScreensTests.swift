@@ -95,4 +95,24 @@ final class ScreensTests: XCTestCase {
         light.buttons["القوائم"].firstMatch.tap(); sleep(1); try shot("32-listes-clair")
         XCTAssertEqual(light.state, .runningForeground)
     }
+
+    /// Le studio : page, conseils, puis une courte prise avec le micro du simulateur s'il répond.
+    func testStudio() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-iconFollows", "NO", "-theme", "1"]
+        app.launch(); sleep(3)
+        app.buttons["الاستوديو"].firstMatch.tap(); sleep(1); try shot("40-studio")
+        app.buttons["نصائح"].tap(); sleep(1); try shot("41-conseils"); close(app)
+        app.buttons["ابدأ التسجيل"].firstMatch.tap(); sleep(2)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
+        if allow.exists { try shot("42-permission"); allow.tap() }
+        sleep(5); try shot("43-prise")
+        if app.buttons["إنهاء التسجيل"].firstMatch.exists {
+            app.buttons["تعديل"].firstMatch.tap(); sleep(1); try shot("44-barre")
+            app.buttons["إنهاء التسجيل"].firstMatch.tap(); sleep(1)
+            app.buttons["الاستوديو"].firstMatch.tap(); sleep(3); try shot("45-ecoute")
+            close(app); try shot("46-liste")
+        }
+        XCTAssertEqual(app.state, .runningForeground)
+    }
 }
