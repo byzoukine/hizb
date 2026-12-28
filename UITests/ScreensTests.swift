@@ -59,8 +59,8 @@ final class ScreensTests: XCTestCase {
         sleep(2)
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ' OR label BEGINSWITH 'تنزيل واستماع'")).firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
-        resume.tap()
-        XCTAssertTrue(app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 240))
+        resume.tap(); sleep(3); try shot("9-attente")
+        if !app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 200) { try shot("9-bloque"); XCTFail("La lecture n'a pas démarré") }
         if app.buttons["mini"].waitForExistence(timeout: 5) { app.buttons["mini"].tap() }
         sleep(2)
         try shot("9-lecteur")
@@ -93,7 +93,7 @@ final class ScreensTests: XCTestCase {
         app.buttons.matching(identifier: "track").firstMatch.tap(); sleep(9); try shot("23-haram-joue")
         app.buttons["إضافة إلى المفضلة"].firstMatch.tap(); sleep(1)
         app.buttons["mini"].tap(); sleep(2); try shot("24-lecteur-liste")
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.swipeDown(velocity: .fast); sleep(2); try shot("24b-ferme")
         app.buttons["رجوع إلى القوائم"].tap(); sleep(1); try shot("25-listes-joue")
         app.buttons["المفضلة"].firstMatch.tap(); sleep(1); try shot("26-favoris")
         app.buttons["رجوع إلى القوائم"].tap(); sleep(1); app.buttons["جامع الدخيل"].firstMatch.tap(); sleep(1); try shot("27-dakheel")
