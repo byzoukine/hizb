@@ -350,7 +350,6 @@ struct TakeView: View {
                 Text(clock(cut[1] - cut[0]))
             }
             .font(.ui(13)).monospacedDigit().foregroundStyle(theme.mut).environment(\.layoutDirection, .leftToRight)
-            work
             HStack(spacing: 18) {
                 HopButton(icon: "gobackward.5", label: "رجوع 5 ثوانٍ", width: 56) { listener.seek(listener.time - 5) }
                 Medal(size: 136, icon: listener.playing ? "pause.fill" : "play.fill", label: listener.playing ? "إيقاف مؤقت" : "تشغيل", active: listener.playing, action: toggle)
@@ -362,7 +361,11 @@ struct TakeView: View {
                 raw = i == 1
                 if let r = desk.ready { listener.swap(raw ? r.raw : r.studio, at: listener.time) }
             }
-            Text(report).font(.ui(13)).foregroundStyle(theme.mut).multilineTextAlignment(.center)
+            // Même place pour l'avancée et le verdict : rien ne bouge quand le son est prêt.
+            Group {
+                if desk.progress != nil || desk.failure != nil { work } else { Text(report).font(.ui(13)).foregroundStyle(theme.mut).multilineTextAlignment(.center) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
             links
             exports
             if let failure { Text(failure).foregroundStyle(theme.red).multilineTextAlignment(.center) }

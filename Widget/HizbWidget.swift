@@ -68,7 +68,7 @@ struct HizbWidgetView: View {
                             .stroke(t.gold, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         WStar().fill(t.bg.opacity(0.8)).padding(6)
-                        WStar().stroke(s.playing ? t.gold : t.red, lineWidth: 1.5).padding(6)
+                        WStar().stroke(t.gold, lineWidth: 1.5).padding(6)
                         Circle().fill(t.button).padding(15)
                         Image(systemName: s.playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 15, weight: .bold)).foregroundStyle(t.onb)

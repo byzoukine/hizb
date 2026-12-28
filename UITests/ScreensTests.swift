@@ -51,16 +51,17 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    /// Les essais précédents ont laissé la tournée sur un hizb téléchargé.
+    /// Télécharge le premier hizb s'il le faut, puis lecteur, nouveau tirage et passage d'un hizb à l'autre.
     func testPlayer() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-iconFollows", "NO"]
         app.launch()
         sleep(2)
-        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ'")).firstMatch
-        guard resume.waitForExistence(timeout: 5) else { throw XCTSkip("Aucun hizb téléchargé") }
+        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'متابعة' OR label BEGINSWITH 'ابدأ' OR label BEGINSWITH 'تنزيل واستماع'")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
-        _ = app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 60)
+        XCTAssertTrue(app.buttons["إيقاف مؤقت"].firstMatch.waitForExistence(timeout: 240))
+        if app.buttons["mini"].waitForExistence(timeout: 5) { app.buttons["mini"].tap() }
         sleep(2)
         try shot("9-lecteur")
         // Nouveau tirage, puis passage au hizb suivant pris en plein mouvement.
@@ -68,6 +69,12 @@ final class ScreensTests: XCTestCase {
         let ok = app.alerts.buttons["حسنًا"]
         if ok.exists { ok.tap(); sleep(1) }
         app.buttons["الحزب التالي"].firstMatch.tap(); try shot("9c-passage"); sleep(3); try shot("9d-suivant")
+        // Glisser l'arche vers la droite ramène au précédent ; vers le bas, la feuille se ferme toujours.
+        let l = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.3)), r = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.3))
+        l.press(forDuration: 0.05, thenDragTo: r); try shot("9e-glisse"); sleep(3); try shot("9f-precedent")
+        app.swipeDown(velocity: .fast); sleep(2)
+        XCTAssertFalse(app.buttons["تلاوة أخرى"].exists, "Le lecteur doit se fermer vers le bas")
+        try shot("9g-ferme")
         XCUIDevice.shared.press(.home); sleep(4)
         app.activate(); sleep(2)
         try shot("10-retour")

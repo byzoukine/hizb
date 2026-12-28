@@ -47,8 +47,7 @@ struct PlayerView: View {
                 .scaleEffect(waiting ? 0.96 : 1)
                 .animation(.smooth(duration: 0.3), value: waiting)
             }
-            .contentShape(Rectangle())
-            .simultaneousGesture(swipe)
+            .overlay { SidePan(moved: { pull = $0 * 0.55 }, ended: drop).accessibilityHidden(true) }
             Text(player.track?.title ?? "الحزب \(n)").font(.ruqaa(27)).lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText(value: Double(n))).animation(.smooth(duration: 0.4), value: n)
             Group {
@@ -91,17 +90,9 @@ struct PlayerView: View {
     private var waiting: Bool { player.queue == nil && player.loadingKey.map { $0 != "hizb-\(player.hizb ?? 0)" } ?? false }
 
     /// Glisser l'arche : vers la gauche, le suivant ; vers la droite, le précédent. Du même côté que les flèches.
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 20)
-            .onChanged { g in
-                guard pull != 0 || abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
-                pull = g.translation.width * 0.55
-            }
-            .onEnded { g in
-                let far = g.predictedEndTranslation.width, moved = pull != 0
-                withAnimation(.spring(duration: 0.4, bounce: 0.2)) { pull = 0 }
-                if moved && abs(far) > 120 { player.step(far < 0 ? 1 : -1) }
-            }
+    private func drop(_ far: CGFloat) {
+        withAnimation(.spring(duration: 0.4, bounce: 0.2)) { pull = 0 }
+        if abs(far) > 120 { player.step(far < 0 ? 1 : -1) }
     }
 
     /// Nouveau tirage, au même verset.
@@ -183,6 +174,40 @@ struct PlayerView: View {
         .buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: on)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+
+/// Glissement horizontal seulement : vers le bas, le geste reste à la feuille, qui se ferme.
+private struct SidePan: UIViewRepresentable {
+    let moved: (CGFloat) -> Void
+    /// Déplacement prévu à la fin du geste, élan compris. Zéro s'il est annulé.
+    let ended: (CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var view: SidePan
+        init(_ v: SidePan) { view = v }
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            let x = g.translation(in: g.view).x
+            switch g.state {
+            case .changed: view.moved(x)
+            case .ended: view.ended(x + g.velocity(in: g.view).x * 0.2)
+            case .cancelled, .failed: view.ended(0)
+            default: break
+            }
+        }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let v = (g as? UIPanGestureRecognizer)?.velocity(in: g.view) else { return false }
+            return abs(v.x) > abs(v.y) * 1.5
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(), g = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan))
+        g.delegate = context.coordinator
+        g.maximumNumberOfTouches = 1
+        v.addGestureRecognizer(g)
+        return v
+    }
+    func updateUIView(_ v: UIView, context: Context) { context.coordinator.view = self }
 }
 
 /// Passage d'un hizb à l'autre : l'ancien sort d'un côté pendant que le nouveau arrive de l'autre.

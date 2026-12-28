@@ -184,7 +184,7 @@ struct ThemesView: View {
                 Capsule().fill(t.ink).frame(width: 22, height: 3)
             }
             .offset(y: -12)
-            Star().inset(0, fill: t.bg, stroke: t.red).frame(width: 32, height: 32).offset(y: 20)
+            Star().inset(0, fill: t.bg, stroke: t.gold).frame(width: 32, height: 32).offset(y: 20)
             Circle().fill(t.b2).frame(width: 18, height: 18).offset(y: 20)
         }
         .frame(height: 108).frame(maxWidth: .infinity)
