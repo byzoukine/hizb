@@ -48,6 +48,7 @@ final class WidgetTests: XCTestCase {
         print("ESSAI widget, lecture :", value() & 1, "bouton pause :", home.buttons["إيقاف مؤقت"].exists)
         XCTAssertTrue(home.buttons["إيقاف مؤقت"].waitForExistence(timeout: 20), "le widget suit la lecture")
         app.activate(); sleep(2)
+        if !app.buttons["المظهر"].isHittable { app.swipeDown(velocity: .fast); sleep(2) }
         app.buttons["المظهر"].tap(); sleep(1)
         app.buttons["عنابي"].tap(); sleep(2)
         XCUIDevice.shared.press(.home); sleep(4)

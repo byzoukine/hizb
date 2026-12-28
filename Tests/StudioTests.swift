@@ -150,8 +150,10 @@ final class StudioDeskTests: XCTestCase {
         player.open(60, plan: [Piece(passage: one.id, from: all.lowerBound, to: all.upperBound)], inTour: false)
         for _ in 0..<100 where !player.isPlaying { try await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertTrue(player.isPlaying)
+        player.pause()
         player.seek(to: player.duration / 2)
-        let before = player.verse(at: player.time)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let at = player.time, before = player.verse(at: at)
         if library.files[60] == nil {
             // Sans la récitation de fond sur l'appareil, aucune autre voix : on le dit, et la lecture ne bouge pas.
             player.redraw()
@@ -161,7 +163,10 @@ final class StudioDeskTests: XCTestCase {
         player.redraw()
         for _ in 0..<100 where player.currentPassage?.id != two.id && player.loadingKey != nil { try await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertNotEqual(player.currentPassage?.id, one.id)
-        XCTAssertEqual(Double(player.verse(at: player.time)), Double(before), accuracy: 25)
+        player.pause()
+        // Un hizb entier tient ici en 12 s : dans un morceau, on compare les secondes (l'app recule de 2 s exprès) ; dans la récitation, les versets.
+        if player.currentPassage?.id == two.id { XCTAssertEqual(player.time, at - 1, accuracy: 2.5) }
+        else { XCTAssertEqual(Double(player.verse(at: player.time)), Double(before), accuracy: 2) }
         XCTAssertGreaterThan(player.time, player.duration * 0.2)
         player.stop()
         for p in library.passages { library.deletePassage(p) }
