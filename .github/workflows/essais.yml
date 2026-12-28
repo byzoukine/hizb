@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       seulement: { description: "-only-testing:…", default: "" }
+      machine: { description: "macos-26 (rapide, parfois saturé) ou macos-26-intel (lent)", default: macos-26 }
 concurrency:
   # Des essais partiels différents tournent en même temps ; le même, relancé, remplace l'ancien.
   group: essais-${{ inputs.seulement }}
@@ -14,7 +15,7 @@ permissions:
   contents: write
 jobs:
   essais:
-    runs-on: macos-26
+    runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
