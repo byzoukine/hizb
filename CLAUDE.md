@@ -9,10 +9,12 @@ Il écrit en français familier, souvent depuis son téléphone. **Réponds en f
 2. **Le dépôt GitHub est public.** Rien de privé dans un commit : ni `prive/`, ni `CLAUDE.local.md`, ni clé Android, ni e-mail, ni identifiant d'appareil.
 3. **Il tape lui-même ses mots de passe et ses codes**, jamais dans la conversation.
 4. **Interface 100 % en arabe, de droite à gauche, chiffres 1 2 3**, texte coranique en othmani. Polices : Aref Ruqaa, Alexandria, UthmanicHafs, SurahNames. Il a refusé d'autres polices.
-5. **Ne pas redessiner l'accueil ni le menu du bas** sans qu'il le demande. Pas de minuteur, pas de vitesse réglable, pas de répétition aya par aya, pas de juz'.
+5. **Ne pas redessiner l'accueil ni le menu du bas** sans qu'il le demande. Pas de minuteur, pas de vitesse réglable, pas de répétition aya par aya, pas de juz'. Ne pas reproposer ce qu'il a déjà écarté : liste dans `prive/HISTORIQUE.md`.
 6. Rien de distrayant autour du bouton lecture : l'étoile ne tourne pas, pas de points qui tournent. Pas d'icônes à côté des noms de collections dans تعديل.
 7. Tout changement d'une donnée enregistrée (UserDefaults, fichiers) doit relire l'ancien format.
 8. Pas de téléchargement depuis YouTube. Sources permises : `docs/SOURCES-AUDIO.md`.
+
+**En cas de contradiction** : sa demande la plus récente, puis ce fichier et `docs/`, puis le code. `prive/maquettes/` n'est qu'une archive : elle montre des choix abandonnés, ne pas s'en servir comme modèle.
 
 Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMMENCER.md`.
 
@@ -34,6 +36,8 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 - À chaque version : augmenter `CFBundleShortVersionString` **et** `CFBundleVersion` aux deux endroits de `project.yml` (app et widget).
 - Skills : `/essais` pour tester, `/installer` pour compiler et mettre sur l'iPhone.
 - Code et commentaires en français, style compact existant. Commits en français.
+- Il veut que tu fasses tout toi-même et que tu ne le déranges que pour ce qu'il est seul à pouvoir faire. « statuts », « re », « continue » : dis où tu en es, puis continue. « On discute », « ne crée rien » : ne touche à rien.
+- Maquette avant tout changement visuel important. Prévenir avant de consommer quelque chose à lui (minutes, argent, stockage).
 - Dire clairement ce qui a été testé et ce qui ne l'a pas été. Le simulateur ne remplace pas son iPhone.
 
 ## État au 28 décembre 2026

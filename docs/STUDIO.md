@@ -1,10 +1,13 @@
 # Prochain chantier : le studio d'enregistrement
 
-## Demande
+## Demande (décidée, ne pas reposer ces questions)
 
-Dans le menu du bas de l'app, une icône de plus : **un bouton d'enregistrement**. Un appui ouvre **une autre page**, où il peut enregistrer sa récitation ou importer un fichier, puis l'écouter avec le son studio. Il faut reprendre ce que fait l'artifact « Studio de récitation », avec la même qualité de son, et n'en rien perdre.
-
-Exigence principale, répétée par lui : **la qualité maximale, l'effet d'un vrai studio de récitation du Coran**.
+- **Une icône d'enregistrement de plus, à la fin du menu du bas**, après تعديل. C'est une partie de l'app comme les autres, pas une app à part. Un appui ouvre sa page : enregistrer ou importer, puis écouter avec le son studio.
+- **Couleurs : le studio suit le thème choisi dans l'app.** Changer de thème change aussi le studio. Le noir et doré ne concernait que la page web.
+- **Chaque récitation enregistrée ou importée dans le studio s'ajoute à مقاطعي.** Il y va ensuite et choisit les versets récités ; à partir de là, elle entre dans le tirage. Tant que les versets ne sont pas choisis, elle est gardée et écoutable, mais hors tirage.
+- **Durée : pas de limite.** Ignorer les 15 minutes de la page web.
+- **Export : au choix de Claude.** Retenu : M4A pour partager, WAV 24 bits pour la qualité maximale. Pas de MP3, qui demanderait une bibliothèque en plus.
+- **Exigence principale : la qualité maximale, l'effet d'un vrai studio de récitation du Coran.**
 
 ## Fichiers de référence
 
@@ -15,9 +18,9 @@ Exigence principale, répétée par lui : **la qualité maximale, l'effet d'un v
 
 ## Ce que fait le studio web, à reprendre
 
-**Enregistrer** : son brut 48 kHz mono, sans traitement d'appel. 2 s de silence au début (« أنصت », compte à rebours) pour mesurer le bruit, puis « اتلُ ». Pause, 15 min au maximum. Les 60 perles de l'arche montent avec la voix ; celles du sommet rougissent si le micro sature. Conseils en direct : trop fort (crête > 0,97), trop loin (moins de 20 dB au-dessus du bruit après 8 s), niveau excellent. Option « الصدى في السماعة » : entendre la salle au casque filaire. Prise trop courte (moins de 0,7 s utile) refusée.
+**Enregistrer** : son brut 48 kHz mono, sans traitement d'appel. 2 s de silence au début (« أنصت », compte à rebours) pour mesurer le bruit, puis « اتلُ ». Pause possible. Les 60 perles de l'arche montent avec la voix ; celles du sommet rougissent si le micro sature. Conseils en direct : trop fort (crête > 0,97), trop loin (moins de 20 dB au-dessus du bruit après 8 s), niveau excellent. Option « الصدى في السماعة » : entendre la salle au casque filaire. Prise trop courte (moins de 0,7 s utile) refusée.
 
-**Importer** un fichier audio ou vidéo (m4a, mp3, wav, caf…), 15 premières minutes, canal le plus fort si stéréo.
+**Importer** un fichier audio ou vidéo (m4a, mp3, wav, caf…), en entier, canal le plus fort si stéréo.
 
 **Écouter** : onde, coupe du début et de la fin, reculer et avancer de 5 s, comparaison « الاستوديو » / « الصوت الخام » à volume égal, nom modifiable, verdict sur la prise (saturation, Bluetooth, bruit, excellent).
 
@@ -35,29 +38,25 @@ Exigence principale, répétée par lui : **la qualité maximale, l'effet d'un v
 6. Salle : premières réflexions et queue dense par bandes, qui s'efface un peu sous la voix.
 7. Volume −16 LUFS, limiteur à crête vraie −1,2 dB, stéréo 24 bits.
 
+`studio/ui.js` contient encore la limite de 15 minutes, les textes propres au navigateur (Safari, micro bloqué, zip) et le thème noir et doré fixe : **ne pas les reprendre**.
+
 **À ne pas refaire** : le débruiteur par IA (DeepFilterNet) effaçait les madd, les notes tenues. La première version, trop sèche, a été jugée trop loin du studio.
 
 ## Intégration conseillée dans l'app
 
-1. **Menu** : le bouton n'est pas un `Tab`, il ouvre une page plein écran (`fullScreenCover`) avec un bouton de fermeture. Six boutons de 60 points débordent sur un petit iPhone : réduire la largeur, sans changer le style du menu.
+1. **Menu** : un cas de plus dans `Tab`, en dernier, avec l'icône du micro. Six boutons de 60 points débordent sur un petit iPhone : réduire un peu la largeur, sans changer le style du menu. Pendant un enregistrement, changer d'onglet ne doit pas l'arrêter.
 2. **Micro** : ajouter `NSMicrophoneUsageDescription` (en arabe) dans `project.yml`, sinon iOS ferme l'app au premier enregistrement.
-3. **Session audio** : mettre la khatma en pause, passer en `.playAndRecord` avec le mode `.measurement` (le moins de traitement par iOS), sans micro Bluetooth. **Remettre `.playback` en sortant**, sinon la lecture écran verrouillé casse. Gérer appel entrant et écran verrouillé. Enregistrer au fil de l'eau dans un fichier, pour ne rien perdre si l'app est fermée.
-4. **Moteur** : porter `dsp.js` en Swift avec Accelerate (vDSP), hors du fil principal, par blocs pour 15 min de son. JavaScriptCore dans une app n'a pas de JIT, donc serait trop lent. Une `WKWebView` cachée avec le moteur d'origine peut servir de solution de secours.
+3. **Session audio** : mettre la khatma en pause, passer en `.playAndRecord` avec le mode `.measurement` (le moins de traitement par iOS), sans micro Bluetooth. **Remettre `.playback` en sortant**, sinon la lecture écran verrouillé casse. Gérer appel entrant et écran verrouillé. Enregistrer au fil de l'eau dans un fichier, pour ne rien perdre si l'app est fermée. Surveiller la place libre : son iPhone est souvent presque plein.
+4. **Moteur** : porter `dsp.js` en Swift avec Accelerate (vDSP), hors du fil principal et **par blocs, lus et écrits sur le disque** : sans limite de durée, garder toute la prise en mémoire ferait fermer l'app (une heure brute pèse environ 700 Mo en flottants). Montrer la progression. JavaScriptCore dans une app n'a pas de JIT, donc serait trop lent. Une `WKWebView` cachée avec le moteur d'origine peut servir de solution de secours.
 5. **Vérifier le portage** : même fichier dans `reference.mjs` et dans la version Swift. Comparer durée, LUFS, crête, spectre par bande et gain. Le tirage aléatoire des salles est à graine fixe (7) : il doit donner la même salle. Mettre ces comparaisons dans `Tests/`.
-6. **Stockage** : dossier à part, à côté des autres données, sans toucher aux formats existants. Garder la prise brute, pour pouvoir changer les réglages plus tard.
-7. **Simulateur** : pas de vrai micro. Tester avec l'import, puis faire l'essai du micro sur son iPhone.
-
-## À lui demander avant de coder
-
-1. **Couleurs** : le studio suit le thème choisi dans l'app (conseillé), ou reste toujours noir et doré comme la page web ?
-2. **Export** : iOS ne sait pas créer de MP3. M4A et WAV (conseillé), ou MP3 avec une bibliothèque en plus ?
-3. **Lien avec la khatma** : veut-il pouvoir mettre une prise dans مقاطعي, pour qu'elle entre dans le tirage ?
-4. **Durée** : 15 minutes suffisent-elles, ou veut-il pouvoir réciter un hizb entier ?
+6. **Stockage** : dossier à part, à côté des autres données, sans toucher aux formats existants. Garder la prise brute, compressée sans perte (ALAC), pour pouvoir changer les réglages plus tard.
+7. **مقاطعي** : `Passage` exige des versets. Ajouter un état « versets à choisir » sans casser les données existantes. Réutiliser ce qui existe : le sélecteur de sourate et d'aya de l'ajout d'un MP3 (`PassagesView.swift`), et `CutsView.swift` si la prise traverse plusieurs hizbs. C'est le rendu studio qui passe dans le tirage, avec sa mesure de volume.
+8. **Simulateur** : pas de vrai micro. Tester avec l'import, puis faire l'essai du micro sur son iPhone.
 
 ## Ordre de travail
 
-1. Réponses aux questions, puis maquette des écrans.
+1. Maquette des écrans, dans le style de l'app, à lui montrer avant de coder.
 2. Bouton, page, enregistrement et import, écoute du son brut. Installer et essayer sur l'iPhone.
 3. Moteur Swift, vérifié contre la référence.
-4. Réglages, coupe, export, liste.
+4. Réglages, coupe, export, liste, arrivée dans مقاطعي et choix des versets.
 5. Essais, installation, écoute avec lui.
