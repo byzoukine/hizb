@@ -43,6 +43,7 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 ## État au 28 décembre 2026
 
 - iPhone : version **1.7 (11)**, installée le 28 décembre vers 14 h 38, valable 7 jours : studio, bouton aux couleurs du thème, bouton rafraîchir, animations. Tous les essais sur iPhone simulé réussis.
+- Version **1.8 (12)** prête le 1er janvier 2027, pas encore installée : sauvegarde et restauration des données (الإحصائيات, menu « … »), pour passer à Feather. Essais sur iPhone simulé réussis.
 - Widget : confirmé sur son iPhone le 28 décembre.
 - **À vérifier avec lui sur son iPhone** : enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
 - Android : terminé, dans `android/`, indépendant de l'iPhone.

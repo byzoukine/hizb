@@ -61,3 +61,9 @@ Tirage : `baseDraw`, `dakheelDraw`, `haramDraw`, `mineDraw` (vrais par défaut),
 ## Branches
 
 `main` : le code. `captures` : résultats du dernier essai iPhone. `android-apk` : APK public. `source` : source JSON pour Feather (`apps.json`, IPA non signé, icône), à refaire à la main à chaque version. `reperes`, `donnees`, `choix`, `android-donnees`, `android-essais*` : résultats de calculs, réécrits à chaque passage.
+
+## Sauvegarde (`Backup.swift`)
+
+- `make` copie `Recitations/`, `Studio/` et les réglages (UserDefaults) dans Documents, dossier « نسخة احتياطية », visible dans Fichiers. Tout nouveau dossier de données doit être ajouté à `Backup.parts` ; les nouvelles clés UserDefaults suivent seules.
+- `prepare` copie et vérifie la sauvegarde sans rien remplacer ; `apply` la met en place au lancement suivant, avant `Library()`. L'état d'avant reste dans `BeforeRestore/`.
+- Passage à Feather : l'IPA porte `ch.byzoukine.hizb`, différent de l'app installée par Sideloadly, donc les deux apps vivent côte à côte.
