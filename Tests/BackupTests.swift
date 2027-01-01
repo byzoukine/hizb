@@ -43,6 +43,21 @@ final class BackupTests: XCTestCase {
         return a
     }
 
+    /// Copie posée à la main dans le dossier de l'app avec « Fichiers », parfois renommée.
+    func testPlacedByHand() throws {
+        let a = try filled(), b = try install("nouvelle")
+        b.invite()
+        XCTAssertTrue(fm.fileExists(atPath: b.documents.appendingPathComponent(Backup.hint).path)); XCTAssertNil(b.found())
+        let info = try a.make()
+        try fm.copyItem(at: a.kept, to: b.documents.appendingPathComponent(Backup.name + " 2"))
+        let here = try XCTUnwrap(b.found())
+        XCTAssertEqual(here.info, info)
+        try b.prepare(here.url); b.apply()
+        XCTAssertEqual(read("Recitations/passages/p1.m4a", in: b), "son du morceau")
+        XCTAssertEqual(b.defaults.data(forKey: "tour"), a.defaults.data(forKey: "tour"))
+        XCTAssertNotNil(b.found(), "La copie reste là.")
+    }
+
     /// Le passage d'une installation à une autre : tout arrive, rien ne reste de la nouvelle.
     func testMove() throws {
         let a = try filled(), b = try install("nouvelle")

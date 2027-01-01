@@ -166,7 +166,7 @@ final class ScreensTests: XCTestCase {
         close(app)
         app.buttons["الختمة"].firstMatch.tap(); sleep(1)
         theme("سيف وان"); try shot("62-autre-theme")
-        open(); app.buttons["استعادة نسخة"].tap(); sleep(4); try shot("63-fichiers")
+        open(); app.buttons["استعادة نسخة من مجلد آخر"].tap(); sleep(4); try shot("63-fichiers")
         let folder = app.cells.matching(NSPredicate(format: "label CONTAINS 'نسخة احتياطية'")).firstMatch
         // La première ouverture de « Fichiers » est lente sur un iPhone simulé tout neuf.
         let there = folder.waitForExistence(timeout: 90); try shot("63b-fichiers")
@@ -182,5 +182,14 @@ final class ScreensTests: XCTestCase {
         app.launch(); sleep(3); try shot("67-restaure")
         app.buttons["المظهر"].tap(); sleep(1); try shot("68-theme-revenu")
         XCTAssertTrue(app.buttons["ورق المصحف"].isSelected, "Le thème de la copie doit revenir.")
+        // Même chose sans passer par « Fichiers » : la copie posée dans le dossier de l'app.
+        app.buttons["سيف وان"].tap(); sleep(1); app.swipeDown(velocity: .fast); sleep(1)
+        open(); try shot("69-sur-place"); app.buttons["استعادة هذه النسخة"].tap(); sleep(1); try shot("69b-confirmer")
+        app.alerts.buttons["استعادة"].tap()
+        XCTAssertTrue(app.buttons["إغلاق التطبيق"].waitForExistence(timeout: 20))
+        app.buttons["إغلاق التطبيق"].tap()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20))
+        app.launch(); sleep(3); app.buttons["المظهر"].tap(); sleep(1)
+        XCTAssertTrue(app.buttons["ورق المصحف"].isSelected, "La copie sur place doit revenir aussi.")
     }
 }

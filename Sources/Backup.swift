@@ -19,7 +19,7 @@ struct Backup {
         var bytes: Int64 = 0
     }
 
-    static let name = "نسخة احتياطية", parts = ["Recitations", "Studio"]
+    static let name = "نسخة احتياطية", hint = "ضع مجلد النسخة الاحتياطية هنا.txt", parts = ["Recitations", "Studio"]
     private static let infoFile = "info.json", settingsFile = "settings.plist"
     /// Propres à cette installation : cache effaçable, état du widget.
     private static let skipped: Set<String> = ["dakheelCache", "dernierEtat"]
@@ -35,6 +35,21 @@ struct Backup {
     private var waiting: URL { support.appendingPathComponent("Restore", isDirectory: true) }
     /// Ce qu'il y avait avant la dernière restauration.
     private var before: URL { support.appendingPathComponent("BeforeRestore", isDirectory: true) }
+
+    /// La copie la plus récente posée dans le dossier de l'app, quel que soit son nom : « Fichiers » en change parfois.
+    /// Une app signée autrement ne reçoit pas toujours le dossier choisi ; celui-ci se lit sans rien demander à iOS.
+    func found() -> (url: URL, info: Info)? {
+        let all = (try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil)) ?? []
+        return all.filter { !$0.lastPathComponent.hasPrefix(".") }.compactMap { u in (try? Self.find(u)).map { (url: $0.0, info: $0.1) } }
+            .max { $0.info.date < $1.info.date }
+    }
+
+    /// Un dossier vide n'apparaît pas dans « Fichiers » : ce petit texte le montre et dit quoi y mettre.
+    func invite() {
+        let all = (try? FileManager.default.contentsOfDirectory(atPath: documents.path)) ?? []
+        guard !all.contains(where: { !$0.hasPrefix(".") }) else { return }
+        try? Data("ضع هنا مجلد «\(Self.name)» المنسوخ من التطبيق الآخر، ثم ارجع إلى التطبيق.".utf8).write(to: documents.appendingPathComponent(Self.hint))
+    }
 
     private func settings() -> [String: Any] {
         (defaults.persistentDomain(forName: domain) ?? [:]).filter { k, _ in
@@ -174,7 +189,8 @@ struct BackupView: View {
     @EnvironmentObject var studio: StudioStore
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var info = try? Backup.peek(Backup().kept)
+    @Environment(\.scenePhase) private var phase
+    @State private var here = Backup().found()
     @State private var working = false
     @State private var picking = false
     @State private var chosen: (url: URL, info: Backup.Info)?
@@ -207,7 +223,9 @@ struct BackupView: View {
                 chosen = (url, try Backup.peek(url))
             } catch { problem = error.localizedDescription }
         }
-        .fileDialogDefaultDirectory(info == nil ? nil : Backup().documents)
+        .fileDialogDefaultDirectory(here == nil ? nil : Backup().documents)
+        .onAppear { Backup().invite() }
+        .onChange(of: phase) { _, now in if now == .active, !working { withAnimation(.smooth) { here = Backup().found() } } }
         .alert("استبدال بيانات هذا التطبيق؟", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } })) {
             Button("استعادة", role: .destructive) { if let chosen { restore(chosen.url) } }
             Button("إلغاء", role: .cancel) {}
@@ -221,18 +239,23 @@ struct BackupView: View {
 
     @ViewBuilder private var choices: some View {
         Text("نسخة من كل شيء: الختمة والمحفوظ والإحصائيات والمفضلة والمقاطع وتسجيلات الاستوديو.").foregroundStyle(theme.mut)
-        if let info {
+        if let here {
             VStack(alignment: .leading, spacing: 6) {
                 Label("النسخة محفوظة", systemImage: "checkmark.circle.fill").font(.ui(16, bold: true)).foregroundStyle(theme.gold)
-                Text(summary(info))
-                Text("مكانها: الملفات، ثم «على الـ iPhone»، ثم «الحزب»، ثم «\(Backup.name)».").font(.ui(13)).foregroundStyle(theme.mut)
+                Text(summary(here.info))
+                Text("مكانها: الملفات، ثم «على الـ iPhone»، ثم «الحزب»، ثم «\(here.url.lastPathComponent)».").font(.ui(13)).foregroundStyle(theme.mut)
                 Text("تُحذف هذه النسخة إذا حُذف التطبيق.").font(.ui(13)).foregroundStyle(theme.mut)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(theme).transition(.opacity)
         }
-        WideButton(title: working ? "لحظة…" : info == nil ? "إنشاء نسخة احتياطية" : "تحديث النسخة", disabled: working, action: save)
-        Button { picking = true } label: {
-            Text("استعادة نسخة").font(.ui(17, bold: true)).foregroundStyle(theme.gold)
+        WideButton(title: working ? "لحظة…" : here == nil ? "إنشاء نسخة احتياطية" : "تحديث النسخة", disabled: working, action: save)
+        if let here { outline("استعادة هذه النسخة") { chosen = here } }
+        outline(here == nil ? "استعادة نسخة" : "استعادة نسخة من مجلد آخر") { picking = true }
+    }
+
+    private func outline(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.ui(17, bold: true)).foregroundStyle(theme.gold)
                 .frame(maxWidth: .infinity, minHeight: 54).overlay(Capsule().stroke(theme.line, lineWidth: 1)).contentShape(Capsule())
         }
         .buttonStyle(Press(scale: 0.97)).disabled(working)
@@ -265,7 +288,7 @@ struct BackupView: View {
         Task {
             do {
                 let done = try await Task.detached { try Backup().make() }.value
-                withAnimation(.smooth) { info = done }
+                withAnimation(.smooth) { here = (Backup().kept, done) }
             } catch { problem = error.localizedDescription }
             working = false
         }
