@@ -369,6 +369,23 @@ final class PlaybackTests: XCTestCase {
         for p in added { library.deletePassage(p) }
     }
 
+    /// Un passage pris au milieu d'une nuit entière : seule sa part du fichier arrive, et elle se lit.
+    func testPartOfNight() async throws {
+        let set = try XCTUnwrap(Recordings.dakheel), parts = set.items.filter { $0.bytes != nil }
+        XCTAssertFalse(parts.isEmpty)
+        for r in parts { XCTAssertEqual(r.bytes?.count, r.sz, r.u); XCTAssertEqual(r.runs.count, 1, r.u); XCTAssertTrue(set.url(r).lastPathComponent.hasSuffix(".mp3")) }
+        XCTAssertEqual(Set(set.items.map(\.u)).count, set.items.count, "Un identifiant par tilawa.")
+        let item = parts.min { $0.sz < $1.sz }!, library = Library(), run = item.runs[0]
+        let id = Library.remotePrefix + item.u + ":0"
+        let out = await library.ensure([Piece(passage: id, from: run.from, to: run.to)])
+        XCTAssertEqual(out.first?.passage, id, "La part n'est pas arrivée.")
+        let file = library.url(of: try XCTUnwrap(library.passage(id)))
+        XCTAssertEqual(try Data(contentsOf: file).count, item.sz)
+        let length = try await AVURLAsset(url: file).load(.duration).seconds
+        print("ESSAI part \(item.u) : \(item.sz) octets, \(length) s, passage \(run.start)–\(run.end)")
+        XCTAssertGreaterThan(length, run.end - 1); XCTAssertLessThan(length, run.end + 8)
+    }
+
     /// Images de l'écran verrouillé et du bouton, pour les regarder.
     func testArtwork() throws {
         try FileManager.default.createDirectory(atPath: "/tmp/captures", withIntermediateDirectories: true)

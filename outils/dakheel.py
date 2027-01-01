@@ -111,6 +111,7 @@ def ecouter(part, parts):
 
 # ---------- Alignement sur le texte du Coran ----------
 
+FATIHA = {"نعبد", "نستعين", "اهدنا", "المستقيم", "انعمت", "المغضوب", "الضالين"}
 HARAKAT = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
 
@@ -163,6 +164,7 @@ def aligner():
     ayahs = [len(s["ayahs"]) for s in json.load(open(f"{WORK}/coran.json"))["data"]["surahs"]]
     def continu(s, a): return sum(ayahs[: s - 1]) + a
     debut_hizb = {h["id"]: continu(h["parts"][0]["s"], h["parts"][0]["a"]) for h in hizbs} if "parts" in hizbs[0] else {}
+    debut_sourate = [continu(s + 1, 1) for s in range(1, len(ayahs))]
     tri = defaultdict(list)
     for p in range(len(mots) - 2):
         tri[(mots[p], mots[p + 1], mots[p + 2])].append(p)
@@ -183,7 +185,7 @@ def aligner():
                 anc += [(i, p) for p in ps]
         anc.sort()
         # Plus longues chaînes d'ancres qui avancent ensemble dans l'audio et dans le texte.
-        morceaux, libres = [], set(range(len(anc)))
+        morceaux, chaines, libres = [], {}, set(range(len(anc)))
         while True:
             best, prev = {}, {}
             idx = sorted(libres)
@@ -211,7 +213,20 @@ def aligner():
             for j in list(libres):
                 if i0 <= anc[j][0] <= i1 + 2:
                     libres.discard(j)
-            morceaux.append((i0, i1 + 2, p0, p1 + 2))
+            # Nouvelle rak'a : la Fatiha au milieu sépare deux passages.
+            suites, courant = [], [chaine[0]]
+            for a, b in zip(chaine, chaine[1:]):
+                entre = {w for _, _, w in W[anc[a][0] + 3: anc[b][0]]}
+                if len(entre & FATIHA) >= 3:
+                    suites.append(courant)
+                    courant = []
+                courant.append(b)
+            suites.append(courant)
+            for c in suites:
+                if len(c) >= 8:
+                    (a0, b0), (a1, b1) = anc[c[0]], anc[c[-1]]
+                    morceaux.append((a0, a1 + 2, b0, b1 + 2))
+                    chaines[morceaux[-1]] = c
         runs = []
         for i0, i1, p0, p1 in sorted(morceaux):
             v0, v1 = verset[p0], verset[p1]
@@ -228,11 +243,21 @@ def aligner():
                 stats["douteux"] += 1
                 continue
             # Instants : début du premier mot du premier verset, fin du dernier mot du dernier verset.
+            # Le mot se cherche près de l'endroit attendu d'après les ancres : un mot courant revient souvent dans le passage.
+            reperes = sorted({anc[j] for j in chaines[(i0, i1, p0, p1)]})
+            def attendu(p):
+                avant = max((a for a in reperes if a[1] <= p), default=reperes[0], key=lambda a: a[1])
+                apres = min((a for a in reperes if a[1] >= p), default=reperes[-1], key=lambda a: a[1])
+                if apres[1] == avant[1]:
+                    return avant[0] + p - avant[1]
+                return avant[0] + (p - avant[1]) * (apres[0] - avant[0]) / (apres[1] - avant[1]) if avant[1] <= p <= apres[1] else avant[0] + p - avant[1]
             def instant(p, fin):
-                for i in range(max(0, i0 - 3), min(len(W), i1 + 4)):
-                    if proche(W[i][2], mots[p]):
-                        return W[i][1] if fin else W[i][0]
-                return None
+                c = attendu(p)
+                proches = [i for i in range(max(0, int(c) - 8), min(len(W), int(c) + 10)) if proche(W[i][2], mots[p])]
+                if not proches:
+                    return None
+                i = min(proches, key=lambda i: abs(i - c))
+                return W[i][1] if fin else W[i][0]
             t0 = instant(debut[v0], False) or W[i0][0]
             t1 = instant(debut[v1 + 1] - 1, True) or W[min(i1, len(W) - 1)][1]
             cuts = {}
@@ -241,8 +266,32 @@ def aligner():
                     t = instant(debut[hv], False)
                     if t:
                         cuts[h] = round(max(0, t - 0.3), 2)
-            runs.append([v0, v1, round(max(0, t0 - 0.6), 2), round(t1 + 1.2, 2), cuts] if cuts else
-                        [v0, v1, round(max(0, t0 - 0.6), 2), round(t1 + 1.2, 2)])
+            sourates = {v: round(max(0, t - 0.3), 2) for v in debut_sourate if v0 < v <= v1 for t in [instant(debut[v], False) or W[max(0, min(len(W) - 1, round(attendu(debut[v]))))][0]]}
+            runs.append([v0, v1, round(max(0, t0 - 0.6), 2), round(t1 + 1.2, 2), cuts, sourates])
+        # Versets mal entendus entre deux morceaux d'une même rak'a : autant de mots que le texte en attend, sans Fatiha, et la suite est continue.
+        unis = []
+        for x in runs:
+            if unis and unis[-1][1] < x[0] and x[2] > unis[-1][3] - 3:
+                a = unis[-1]
+                ta, tb = a[3] - 1.2, x[2] + 0.6
+                entre = [w for s, _, w in W if ta <= s < tb]
+                manque = debut[x[0]] - debut[a[1] + 1]
+                if len(set(entre) & FATIHA) < 3 and manque and 0.5 * manque <= len(entre) <= 1.8 * manque + 4:
+                    def estime(p):
+                        return round(ta + (tb - ta) * (p - debut[a[1] + 1]) / manque, 2)
+                    for h, hv in debut_hizb.items():
+                        if a[1] < hv <= x[0]:
+                            a[4][h] = estime(debut[hv])
+                    for v in debut_sourate:
+                        if a[1] < v <= x[0]:
+                            a[5][v] = estime(debut[v])
+                    a[1], a[3] = x[1], x[3]
+                    a[4].update(x[4])
+                    a[5].update(x[5])
+                    stats["réunis"] += 1
+                    continue
+            unis.append(x)
+        runs = [x if x[5] else x[:5] if x[4] else x[:4] for x in unis]
         if runs:
             it = liste[rid]
             res.append({"u": rid, "t": it["t"], "y": it["y"], "sz": d["size"], "r": runs})
@@ -254,6 +303,62 @@ def aligner():
     print(dict(stats), "morceaux", sum(len(x["r"]) for x in res))
 
 
+def trames(d):
+    """Début de chaque trame MP3 : (instant, octet). Vaut aussi pour un débit variable."""
+    L3 = {3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 0: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]}
+    HZ = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
+    i = 10 + (d[6] << 21 | d[7] << 14 | d[8] << 7 | d[9]) if d[:3] == b"ID3" else 0
+    t, out = 0.0, []
+    while i + 4 < len(d):
+        v, k, h = (d[i + 1] >> 3) & 3, d[i + 2] >> 4, (d[i + 2] >> 2) & 3
+        if d[i] == 0xFF and d[i + 1] & 0xE0 == 0xE0 and v != 1 and (d[i + 1] >> 1) & 3 == 1 and 0 < k < 15 and h < 3:
+            hz, n = HZ[v][h], 1152 if v == 3 else 576
+            out.append((t, i))
+            i += n // 8 * L3[3 if v == 3 else 0][k] * 1000 // hz + ((d[i + 2] >> 1) & 1)
+            t += n / hz
+        else:
+            i += 1
+    return out
+
+
+def tranches(part, parts):
+    """Octets de chaque part d'une nuit entière, puis contrôle : la part seule doit commencer et finir par les bons versets."""
+    import bisect
+    import numpy as np
+    from faster_whisper import WhisperModel
+    model = WhisperModel("modele", device="cpu", compute_type="int8", cpu_threads=os.cpu_count())
+    mots, verset, debut = coran()
+    par = defaultdict(list)
+    for x in json.load(open("outils/tranches.json")):
+        par[x["url"]].append(x)
+    os.makedirs(f"{WORK}/tranches", exist_ok=True)
+    def entendu(pcm):
+        segs, _ = model.transcribe(pcm, language="ar", beam_size=1, condition_on_previous_text=False, no_speech_threshold=None,
+                                   log_prob_threshold=None, compression_ratio_threshold=None)
+        return [norm(w) for s in segs for w in s.text.split() if norm(w)]
+    for n, url in enumerate(sorted(par)):
+        if n % parts != part:
+            continue
+        d = get(url)
+        T = trames(d)
+        ts = [t for t, _ in T]
+        for x in par[url]:
+            i0, i1 = max(0, bisect.bisect_right(ts, x["a"]) - 1), min(len(T) - 1, bisect.bisect_left(ts, x["b"]))
+            o0, o1 = T[i0][1], T[i1][1] if x["b"] < ts[-1] else len(d)
+            bout = urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Range": f"bytes={o0}-{o1 - 1}"}), timeout=120).read()
+            pcm = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                                               input=bout, capture_output=True).stdout, dtype=np.float32)
+            dur = len(pcm) / 16000
+            s, e = x["s"] - ts[i0], x["e"] - ts[i0]
+            tete, queue = entendu(pcm[int(s * 16000): int((s + 28) * 16000)]), entendu(pcm[int(max(0, e - 28) * 16000): int(e * 16000)])
+            A, Z = mots[debut[x["r"][0]]:][:4], mots[:debut[x["r"][1] + 1]][-4:]
+            ok = [sum(any(proche(m, w) for w in tete[:9]) for m in A), sum(any(proche(m, w) for w in queue[-9:]) for m in Z)]
+            res = {"u": x["u"], "b": [o0, o1 - o0], "t0": round(ts[i0], 2), "dur": round(dur, 2), "attendu": round(ts[min(i1, len(ts) - 1)] - ts[i0], 2), "ok": ok,
+                   "tete": " ".join(tete[:9]), "queue": " ".join(queue[-9:])}
+            json.dump(res, open(f"{WORK}/tranches/{x['u']}.json", "w"), ensure_ascii=False)
+            print(x["u"], x["r"], ok, res["dur"], res["attendu"], flush=True)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "lister":
@@ -262,6 +367,8 @@ if __name__ == "__main__":
         ecouter(int(sys.argv[2]), int(sys.argv[3]))
     elif cmd == "aligner":
         aligner()
+    elif cmd == "tranches":
+        tranches(int(sys.argv[2]), int(sys.argv[3]))
 
 
 # ---------- D'après les titres (sans reconnaissance vocale du texte entier) ----------

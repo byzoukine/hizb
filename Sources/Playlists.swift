@@ -102,8 +102,8 @@ extension Library {
             return Track(id: key, title: title, detail: "\(Qatami.name) · \(place)", from: from, to: to, pieces: pieces)
         case "dk" where c.count == 3:
             guard let p = passages.first(where: { $0.source == c[1] && $0.slice(from, to) != nil }) ?? remoteDakheel(c[1], from, to) else { return nil }
-            let year = Recordings.dakheel?.items.first { $0.u == c[1] }?.y
-            return one(p, title, "جامع الدخيل" + (year.map { " \($0)هـ" } ?? "") + " · \(place)")
+            let year = Recordings.dakheel?.byID[c[1]]?.y
+            return one(p, title, Recordings.place(c[1]) + (year.map { " \($0)هـ" } ?? "") + " · \(place)")
         case "hm":
             guard let p = passages.first(where: { $0.group == Pack.haram.name && $0.slice(from, to) != nil })
                     ?? Pack.remote.first(where: { $0.from == from && $0.to == to }) else { return nil }

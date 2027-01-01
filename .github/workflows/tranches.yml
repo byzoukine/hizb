@@ -1,0 +1,20 @@
+name: Parts des nuits entières
+on: workflow_dispatch
+jobs:
+  couper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: {part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p work && curl -sfL --retry 4 -A "Mozilla/5.0" -o work/coran.json https://api.alquran.cloud/v1/quran/quran-simple-clean
+      - run: |
+          sudo apt-get install -y -q ffmpeg >/dev/null
+          pip install -q faster-whisper "ctranslate2>=4" "transformers[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
+          ct2-transformers-converter --model tarteel-ai/whisper-base-ar-quran --output_dir modele --quantization int8
+          curl -sfL --retry 4 -o modele/tokenizer.json https://huggingface.co/openai/whisper-base/resolve/main/tokenizer.json
+      - run: python3 -u outils/dakheel.py tranches ${{ matrix.part }} 12
+      - uses: actions/upload-artifact@v4
+        with: {name: "parts-${{ matrix.part }}", path: work/tranches, retention-days: 30}

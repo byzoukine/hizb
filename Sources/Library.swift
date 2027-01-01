@@ -183,7 +183,7 @@ final class Library: ObservableObject {
             item.runs.enumerated().map { k, r in
                 let s = Quran.place(r.from), e = Quran.place(r.to)
                 var p = Passage(id: Self.remotePrefix + item.u + ":\(k)",
-                                name: "\(Quran.shared.surahs[s.surah - 1].ar) \(s.ayah)–\(e.ayah)، \(item.y)هـ (الدخيل)",
+                                name: "\(Quran.shared.surahs[s.surah - 1].ar) \(s.ayah)–\(e.ayah)، \(item.y)هـ",
                                 file: item.u + ".mp3", from: r.from, to: r.to,
                                 start: max(r.start, 0), end: r.end < 0 ? 100_000 : r.end, level: -20)
                 p.source = item.u
@@ -251,7 +251,7 @@ final class Library: ObservableObject {
                 continue
             }
             guard let id = piece.passage, id.hasPrefix(Self.remotePrefix), let p = passage(id), let u = p.source,
-                  let set = Recordings.dakheel else { out.append(piece); continue }
+                  let set = Recordings.dakheel, let item = set.byID[u] else { out.append(piece); continue }
             let dest = url(of: p)
             if FileManager.default.fileExists(atPath: dest.path), cache[u] != nil {
                 cache[u]?.used = Date()
@@ -259,7 +259,7 @@ final class Library: ObservableObject {
                 continue
             }
             do {
-                let tmp = try await fetchWhole(URL(string: (Self.otherServer ?? set.base) + u + ".mp3")!, timeout: 25)
+                let tmp = try await fetchWhole(set.url(item, server: Self.otherServer), part: item.bytes, timeout: 25)
                 let sound = try await SoundProfile.measure(tmp)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
@@ -383,11 +383,11 @@ final class Library: ObservableObject {
 
     /// Un seul enregistrement, pour que l'utilisateur en donne lui-même les versets.
     func fetchRecording(_ item: Recording, of set: Recordings) async throws -> URL {
-        try await fetchWhole(URL(string: set.base + item.u + ".mp3")!)
+        try await fetchWhole(set.url(item), part: item.bytes)
     }
 
     /// Fichier entier dans un dossier temporaire, avec la progression.
-    private func fetchWhole(_ url: URL, timeout: Double = 90) async throws -> URL {
+    private func fetchWhole(_ url: URL, part: Range<Int>? = nil, timeout: Double = 90) async throws -> URL {
         let watch = TaskWatch()
         let ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -399,11 +399,12 @@ final class Library: ObservableObject {
         func get(_ session: URLSession, _ wait: Double) async throws -> URL {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            if let part { request.setValue("bytes=\(part.lowerBound)-\(part.upperBound - 1)", forHTTPHeaderField: "Range") }
             let (file, response) = try await withTaskCancellationHandler {
                 try await session.download(for: request, delegate: watch)
             } onCancel: { watch.task?.cancel() }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard code == 200 else {
+            guard code == (part == nil ? 200 : 206) else {
                 try? FileManager.default.removeItem(at: file)
                 Journal.note("\(url.lastPathComponent) : réponse \(code)")
                 throw AppError("الملف غير متوفر الآن.")
@@ -574,7 +575,7 @@ final class Library: ObservableObject {
             for item in missing {
                 guard let self, !Task.isCancelled else { break }
                 do {
-                    let tmp = try await self.fetchWhole(URL(string: set.base + item.u + ".mp3")!)
+                    let tmp = try await self.fetchWhole(set.url(item), part: item.bytes)
                     try await self.addRecording(tmp, item: item, group: set.name)
                     if let p = self.pack { self.pack = (p.done + 1, p.total, 0) }
                 } catch {
@@ -856,6 +857,12 @@ struct Recording: Decodable, Identifiable {
     let t: String
     let y: Int
     let sz: Int
+    /// Lieu de la prière, quand ce n'est pas le Dakheel.
+    let place: String?
+    /// Autre fichier que `u` : nom sur le même serveur, ou adresse entière.
+    let f: String?
+    /// Part du fichier à prendre, en octets : une nuit entière ne se télécharge pas pour un seul passage.
+    let bytes: Range<Int>?
     /// Sourate citée dans le titre, quand les versets ne sont pas connus.
     let s: Int?
     let runs: [Run]
@@ -863,7 +870,7 @@ struct Recording: Decodable, Identifiable {
     let hizbs: Set<Int>
     var id: String { u }
 
-    private enum Keys: String, CodingKey { case u, t, y, sz, s, r }
+    private enum Keys: String, CodingKey { case u, t, y, sz, s, r, f, b, p }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         u = try c.decode(String.self, forKey: .u)
@@ -871,6 +878,9 @@ struct Recording: Decodable, Identifiable {
         y = try c.decode(Int.self, forKey: .y)
         sz = try c.decodeIfPresent(Int.self, forKey: .sz) ?? 0
         s = try c.decodeIfPresent(Int.self, forKey: .s)
+        place = try c.decodeIfPresent(String.self, forKey: .p)
+        f = try c.decodeIfPresent(String.self, forKey: .f)
+        bytes = try c.decodeIfPresent([Int].self, forKey: .b).flatMap { $0.count == 2 && $0[1] > 0 ? $0[0]..<($0[0] + $0[1]) : nil }
         var out: [Run] = []
         if c.contains(.r) {
           var list = try c.nestedUnkeyedContainer(forKey: .r)
@@ -895,6 +905,7 @@ struct Recordings: Decodable {
     let items: [Recording]
     /// Enregistrements de chaque hizb.
     let byHizb: [Int: [Recording]]
+    let byID: [String: Recording]
 
     private enum Keys: String, CodingKey { case name, detail, base, items }
     init(from decoder: Decoder) throws {
@@ -906,6 +917,15 @@ struct Recordings: Decodable {
         var by: [Int: [Recording]] = [:]
         for r in items { for h in r.hizbs { by[h, default: []].append(r) } }
         byHizb = by
+        byID = Dictionary(items.map { ($0.u, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Lieu d'une tilawa d'après son enregistrement.
+    static func place(_ source: String?) -> String { source.flatMap { dakheel?.byID[$0]?.place } ?? "جامع الدخيل" }
+
+    func url(_ r: Recording, server: String? = nil) -> URL {
+        if let f = r.f, f.hasPrefix("https://"), server == nil { return URL(string: f)! }
+        return URL(string: (server ?? base) + (r.f ?? r.u) + ".mp3")!
     }
 
     static let dakheel: Recordings? = {

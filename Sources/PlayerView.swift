@@ -113,7 +113,7 @@ struct PlayerView: View {
     private func origin(_ p: Passage) -> String {
         if p.id.hasPrefix(Qatami.prefix) { return "بصوت " + Qatami.name }
         if p.group == Pack.haram.name { return "من الحرم المكي: " + p.name }
-        if p.id.hasPrefix(Library.remotePrefix) || p.group == Recordings.dakheel?.name { return "من جامع الدخيل: " + p.name.replacingOccurrences(of: " (الدخيل)", with: "") }
+        if p.id.hasPrefix(Library.remotePrefix) || p.group == Recordings.dakheel?.name { return "من \(Recordings.place(p.source)): " + p.name }
         return "مقطعك: " + p.name
     }
 
