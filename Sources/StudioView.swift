@@ -35,10 +35,14 @@ struct StudioView: View {
             .animation(.snappy(duration: 0.3), value: studio.takes)
         }
         .scrollIndicators(.hidden)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio, .movie]) { result in
-            guard case .success(let url) = result else { return }
+        .filePicker(isPresented: $picking, types: [.audio, .movie]) { url in
             playing = false
-            Task { opened = await studio.bring(url) }
+            Task {
+                let take = await studio.bring(url)
+                // La fenêtre de choix finit de se fermer avant que la suivante s'ouvre.
+                try? await Task.sleep(for: .seconds(0.6))
+                opened = take
+            }
         }
         .sheet(isPresented: $tips) { TipsView().arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(28) }
         .sheet(item: $opened) { TakeView(id: $0.id, autoplay: playing).arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(28) }

@@ -115,6 +115,9 @@ final class ScreensTests: XCTestCase {
         app.launch(); sleep(3)
         app.buttons["الاستوديو"].firstMatch.tap(); sleep(1); try shot("40-studio")
         app.buttons["نصائح"].tap(); sleep(1); try shot("41-conseils"); close(app)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'استيراد ملف'")).firstMatch.tap(); sleep(4); try shot("41b-fichiers")
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'إلغاء'}")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 60), "Le choix d'un fichier s'ouvre."); cancel.tap(); sleep(2)
         app.buttons["ابدأ التسجيل"].firstMatch.tap(); sleep(2)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
         if allow.exists { try shot("42-permission"); allow.tap() }

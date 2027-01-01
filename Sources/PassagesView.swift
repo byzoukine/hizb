@@ -455,13 +455,9 @@ struct AddPassageView: View {
         .background(theme.bg.ignoresSafeArea())
         .onAppear(perform: prefill)
         .onDisappear { listening?.stop() }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio]) { result in
-            switch result {
-            case .success(let url):
-                file = url
-                if name.isEmpty { name = url.deletingPathExtension().lastPathComponent }
-            case .failure(let error): failure = error.localizedDescription
-            }
+        .filePicker(isPresented: $picking, types: [.audio]) { url in
+            file = url
+            if name.isEmpty { name = url.deletingPathExtension().lastPathComponent }
         }
     }
 

@@ -29,6 +29,8 @@
 - Le Wi-Fi de la résidence ne laisse pas le PC voir l'iPhone : câble obligatoire.
 - L'iPhone doit rester en mode développeur.
 
+- **App signée par Feather** : l'identifiant de l'app n'est pas celui du certificat, et iOS refuse alors en silence l'accès aux fichiers choisis (« Ouvrir » ne fait rien ; ticket 610 de claration/Feather). D'où `FilePicker.swift` (une copie du fichier) et la copie posée dans le dossier de l'app (`Backup.found`). Le choix d'un **dossier** (`RecitationsView`) ne marche pas dans cette version.
+
 ## Widget
 
 - Des développeurs rapportent que Sideloadly n'accorde pas de dossier partagé (App Group) aux comptes gratuits. D'où le second canal : `notify_set_state`, 64 bits, lisible tant que l'app est en vie, sans droit Apple.
