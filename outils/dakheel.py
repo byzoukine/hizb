@@ -88,7 +88,7 @@ def ecouter(part, parts):
             continue
         mp3 = f"/tmp/{it['id']}.mp3"
         try:
-            data = get(f"{MEDIA}yaldosry-{it['id']}.mp3")
+            data = get(it.get("url") or f"{MEDIA}yaldosry-{it['id']}.mp3")
         except Exception as e:
             json.dump({"err": repr(e)[:120]}, open(dest, "w"))
             continue
