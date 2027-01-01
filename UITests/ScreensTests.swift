@@ -157,9 +157,11 @@ final class ScreensTests: XCTestCase {
         app.buttons["الختمة"].firstMatch.tap(); sleep(1)
         theme("سيف وان"); try shot("62-autre-theme")
         open(); app.buttons["استعادة نسخة"].tap(); sleep(4); try shot("63-fichiers")
-        print("ESSAI fichiers", app.debugDescription)
         let folder = app.cells.matching(NSPredicate(format: "label CONTAINS 'نسخة احتياطية'")).firstMatch
-        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        // La première ouverture de « Fichiers » est lente sur un iPhone simulé tout neuf.
+        let there = folder.waitForExistence(timeout: 90); try shot("63b-fichiers")
+        if !there { print("ESSAI fichiers", app.debugDescription) }
+        XCTAssertTrue(there)
         folder.tap(); sleep(2); try shot("64-dossier")
         let go = app.buttons.matching(NSPredicate(format: "label IN {'Open', 'فتح'}")).firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 5)); go.tap(); sleep(2); try shot("65-confirmer")
