@@ -18,6 +18,7 @@
 - Un test peut hériter de l'état laissé par le précédent.
 
 - Dans une page qui défile, ne pas toucher un élément caché sous le menu du bas : XCUITest touche alors le menu. Défiler avant.
+- Un `accessibilityLabel` avec une valeur insérée (« تصدير \(title) ») contient des marques de direction invisibles : chercher avec `label CONTAINS`, pas le texte exact.
 - Python sous Windows : `PYTHONUTF8=1`, sinon les fichiers arabes ne se lisent pas.
 
 ## Installation

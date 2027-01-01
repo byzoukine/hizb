@@ -140,7 +140,7 @@ final class ScreensTests: XCTestCase {
             let again = app.buttons["تشغيل"].firstMatch
             XCTAssertTrue(again.exists, "La prise se rouvre."); XCTAssertTrue(again.exists && again.isEnabled, "Le son gardé est prêt dès l'ouverture.")
             app.swipeUp(); sleep(1); try shot("46c-exports")
-            let m4a = app.buttons["تصدير M4A"].firstMatch
+            let m4a = app.buttons.matching(NSPredicate(format: "label CONTAINS 'M4A'")).firstMatch
             XCTAssertTrue(m4a.exists && m4a.isEnabled, "On peut exporter sans nouveau calcul.")
             close(app)
             app.buttons["تعديل"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1)
@@ -177,8 +177,8 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(go.waitForExistence(timeout: 5)); go.tap(); sleep(2); try shot("65-confirmer")
         app.alerts.buttons["استعادة"].tap()
         XCTAssertTrue(app.buttons["إغلاق التطبيق"].waitForExistence(timeout: 20)); try shot("66-pret")
-        app.buttons["إغلاق التطبيق"].tap(); sleep(2)
-        XCTAssertNotEqual(app.state, .runningForeground)
+        app.buttons["إغلاق التطبيق"].tap()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "Le bouton ferme l'app.")
         app.launch(); sleep(3); try shot("67-restaure")
         app.buttons["المظهر"].tap(); sleep(1); try shot("68-theme-revenu")
         XCTAssertTrue(app.buttons["ورق المصحف"].isSelected, "Le thème de la copie doit revenir.")
