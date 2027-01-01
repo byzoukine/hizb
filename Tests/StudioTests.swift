@@ -139,6 +139,51 @@ final class StudioDeskTests: XCTestCase {
     }
 
     /// Le bouton rafraîchir : même verset, autre voix ; et un message quand il n'y a rien d'autre.
+    /// Rouvrir une prise : le son déjà calculé est là tout de suite. Un autre réglage le refait, une prise effacée l'emporte.
+    func testKept() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("garde-\(UUID().uuidString)", isDirectory: true)
+        let store = StudioStore(folder: dir), brought = await store.bring(try voice(8)), t = try XCTUnwrap(brought)
+        store.edit(t.id) { $0.sound = StudioSound(space: .mosquee, amount: 58) }
+        let one = StudioDesk()
+        one.prepare(store.url(of: t), store.takes[0]); XCTAssertNotNil(one.progress)
+        await one.settle()
+        let first = try XCTUnwrap(one.ready), bytes = try Data(contentsOf: first.studio)
+        one.close()
+        // App fermée puis rouverte : rien en mémoire, et le ménage du lancement est passé.
+        Kept.sweep()
+        let two = StudioDesk(), began = Date()
+        two.prepare(store.url(of: t), StudioStore(folder: dir).takes[0])
+        XCTAssertNil(two.progress, "Aucune attente à la réouverture."); XCTAssertEqual(two.ready, first)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 0.3)
+        XCTAssertEqual(try Data(contentsOf: first.studio), bytes)
+        XCTAssertEqual(two.analysis?.start, one.analysis?.start); XCTAssertEqual(two.analysis?.voiced, true)
+        let listener = StudioListener()
+        listener.open(first.studio, from: 0)
+        XCTAssertTrue(listener.ready); XCTAssertGreaterThan(listener.duration, 4)
+        // Autre réglage : refait, gardé à son tour, et l'ancien fichier disparaît.
+        store.edit(t.id) { $0.sound = StudioSound(space: .cabine, amount: 45) }
+        two.prepare(store.url(of: t), store.takes[0]); XCTAssertNotNil(two.progress)
+        await two.settle()
+        let second = try XCTUnwrap(two.ready)
+        XCTAssertTrue(second.key.hasPrefix("cabine")); XCTAssertEqual(Kept.find(t.id)?.key, second.key)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.studio.path))
+        two.close()
+        store.delete(store.takes[0])
+        XCTAssertNil(Kept.find(t.id)); XCTAssertFalse(FileManager.default.fileExists(atPath: second.studio.path))
+    }
+
+    /// Quitter la page pendant le calcul : il continue, et la page rouverte le retrouve.
+    func testLeaveWhileComputing() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("quitte-\(UUID().uuidString)", isDirectory: true)
+        let store = StudioStore(folder: dir), brought = await store.bring(try voice(8)), t = try XCTUnwrap(brought)
+        let desk = StudioDesk.of(t.id)
+        desk.users = 1; desk.prepare(store.url(of: t), t); desk.users = 0
+        XCTAssertTrue(StudioDesk.of(t.id) === desk)
+        await desk.settle(); StudioDesk.release(t.id)
+        XCTAssertFalse(StudioDesk.of(t.id) === desk); XCTAssertNotNil(Kept.find(t.id))
+        StudioDesk.release(t.id); Kept.forget(t.id)
+    }
+
     func testRedraw() async throws {
         let library = Library(), player = Player(library: library)
         for p in library.passages { library.deletePassage(p) }

@@ -133,6 +133,12 @@ final class ScreensTests: XCTestCase {
             app.buttons["رجوع"].firstMatch.tap(); sleep(1)
             app.buttons.matching(NSPredicate(format: "label CONTAINS 'اخترها'")).firstMatch.tap(); sleep(1); try shot("45f-versets")
             close(app); try shot("46-liste")
+            app.terminate(); app.launch(); sleep(3)
+            app.buttons["الاستوديو"].firstMatch.tap(); sleep(1)
+            app.buttons.matching(identifier: "take").firstMatch.tap()
+            XCTAssertTrue(app.buttons["تصدير M4A"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["تصدير M4A"].isEnabled, "Le son gardé est prêt dès l'ouverture."); try shot("46b-rouverte")
+            close(app)
             app.buttons["تعديل"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1)
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'مقاطعي'")).allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); try shot("47-maqatii")
         }
