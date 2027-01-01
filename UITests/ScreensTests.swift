@@ -135,9 +135,13 @@ final class ScreensTests: XCTestCase {
             close(app); try shot("46-liste")
             app.terminate(); app.launch(); sleep(3)
             app.buttons["الاستوديو"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1)
-            app.buttons.matching(identifier: "take").firstMatch.tap()
-            XCTAssertTrue(app.buttons["تصدير M4A"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["تصدير M4A"].isEnabled, "Le son gardé est prêt dès l'ouverture."); try shot("46b-rouverte")
+            try shot("46a-prise-en-bas")
+            app.buttons.matching(identifier: "take").firstMatch.tap(); sleep(2); try shot("46b-rouverte")
+            let again = app.buttons["تشغيل"].firstMatch
+            XCTAssertTrue(again.exists, "La prise se rouvre."); XCTAssertTrue(again.exists && again.isEnabled, "Le son gardé est prêt dès l'ouverture.")
+            app.swipeUp(); sleep(1); try shot("46c-exports")
+            let m4a = app.buttons["تصدير M4A"].firstMatch
+            XCTAssertTrue(m4a.exists && m4a.isEnabled, "On peut exporter sans nouveau calcul.")
             close(app)
             app.buttons["تعديل"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1)
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'مقاطعي'")).allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); try shot("47-maqatii")

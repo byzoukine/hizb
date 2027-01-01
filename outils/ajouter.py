@@ -18,6 +18,12 @@ LIEUX = {"taraweeh-3047": "دبي", "taraweeh-3048": "دبي", "taraweeh-3049": 
 # Début et fin des passages de la vidéo « روائع التلاوات العراقية » (1435), donnés par un commentaire et relus dans le texte entendu.
 COUPES = {"taraweeh-3041": {888: 663.5, 895: 918.5}, "taraweeh-3044": {1346: 2446.4, 1350: 2634.1},
           "taraweeh-3056": {4646: 248.5, 4666: 667.7}, "taraweeh-3057": {5334: 5660.9, 5361: 5936.5}}
+# Limites mal placées par l'alignement, relues mot à mot.
+for u, c in {"taraweeh-3038": {641: 2309.0}, "taraweeh-3041": {900: 1017.5}, "taraweeh-3042": {1042: 1463.5}, "taraweeh-3043": {1236: 2369.2},
+             "taraweeh-3045": {1365: 36.0}, "taraweeh-3046": {1557: 1893.0}}.items():
+    COUPES.setdefault(u, {}).update(c)
+# Le contrôle automatique les croyait fausses ; relues, elles commencent et finissent au bon verset.
+RELUES = {"taraweeh-102.1", "taraweeh-122.0", "taraweeh-3044.3", "taraweeh-3057.1", "taraweeh-3057.2", "taraweeh-3057.11"}
 
 
 def lieu(x):
@@ -66,7 +72,7 @@ for x, item, dur in trouves:
     morceaux = []
     for r in item["r"]:
         # Un nouveau tirage a lieu à chaque hizb, et une sourate fait un bon morceau : un long passage d'une nuit s'y coupe.
-        hz, v, t = ({int(h): z for h, z in r[4].items()} if len(r) > 4 else {}), r[0], r[2]
+        hz, v, t = ({int(h): z for h, z in r[4].items()} if len(r) > 4 else {}), r[0], force.get(r[0], r[2])
         points = sorted({**{HIZB[h]: z for h, z in hz.items()}, **({int(v): z for v, z in r[5].items()} if len(r) > 5 else {})}.items())
         for w, tc in sorted({**(dict(points) if lourd and r[3] - r[2] > 900 else {}), **{w: z for w, z in force.items() if r[0] < w <= r[1]}}.items()):
             if w in force or tc - t >= 60 and r[3] - tc >= 60 and not any(0 < abs(f - w) and t < tc and abs(z - tc) < 60 for f, z in force.items()):
@@ -100,7 +106,7 @@ for x, item, dur in trouves:
             neufs.append({"u": nom, "y": x["y"], "p": lieu(x), "r": [r[:4]], "sz": 0})
             continue
         q = json.load(open(f"{parts}/{nom}.json", encoding="utf8"))
-        if min(q["ok"]) < 2 or abs(q["dur"] - q["attendu"]) > 1.5:
+        if min(q["ok"]) < 2 and nom not in RELUES or abs(q["dur"] - q["attendu"]) > 1.5:
             refus.append((nom, f"{r[:2]} contrôle : {q['ok']} {q['dur']}/{q['attendu']} | {q['tete']} … {q['queue']}"))
             continue
         k = q["t0"]
