@@ -1,0 +1,45 @@
+{
+  "name": "الحزب",
+  "identifier": "ch.byzoukine.hizb.source",
+  "subtitle": "مراجعة الحفظ بالاستماع إلى القرآن حزبًا حزبًا.",
+  "iconURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/icon.png",
+  "website": "https://github.com/byzoukine/hizb",
+  "sourceURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/apps.json",
+  "apps": [
+    {
+      "name": "الحزب",
+      "bundleIdentifier": "ch.byzoukine.hizb",
+      "developerName": "byzoukine",
+      "subtitle": "مراجعة الحفظ بالاستماع إلى القرآن حزبًا حزبًا.",
+      "localizedDescription": "مراجعة الحفظ بالاستماع إلى القرآن حزبًا حزبًا.",
+      "iconURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/icon.png",
+      "tintColor": "#EBB246",
+      "category": "other",
+      "versions": [
+        {
+          "version": "1.7",
+          "buildVersion": "11",
+          "date": "2026-12-28",
+          "localizedDescription": "الاستوديو، وزر تلاوة أخرى، وحركات جديدة.",
+          "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
+          "size": 4119549,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "version": "1.7",
+      "versionDate": "2026-12-28",
+      "versionDescription": "الاستوديو، وزر تلاوة أخرى، وحركات جديدة.",
+      "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
+      "size": 4119549,
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "يحتاج الاستوديو إلى الميكروفون لتسجيل تلاوتك. يبقى التسجيل على جهازك."
+        }
+      }
+    }
+  ],
+  "news": []
+}
