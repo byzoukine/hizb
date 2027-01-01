@@ -17,20 +17,20 @@
       "category": "other",
       "versions": [
         {
-          "version": "1.7",
-          "buildVersion": "11",
-          "date": "2026-12-28",
-          "localizedDescription": "الاستوديو، وزر تلاوة أخرى، وحركات جديدة.",
+          "version": "1.8",
+          "buildVersion": "12",
+          "date": "2027-01-01",
+          "localizedDescription": "نسخة احتياطية من كل بياناتك، واستعادتها في تطبيق آخر.",
           "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
-          "size": 4119549,
+          "size": 4182525,
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.7",
-      "versionDate": "2026-12-28",
-      "versionDescription": "الاستوديو، وزر تلاوة أخرى، وحركات جديدة.",
+      "version": "1.8",
+      "versionDate": "2027-01-01",
+      "versionDescription": "نسخة احتياطية من كل بياناتك، واستعادتها في تطبيق آخر.",
       "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
-      "size": 4119549,
+      "size": 4182525,
       "appPermissions": {
         "entitlements": [
           "com.apple.security.application-groups"
