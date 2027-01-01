@@ -60,4 +60,4 @@ Tirage : `baseDraw`, `dakheelDraw`, `haramDraw`, `mineDraw` (vrais par défaut),
 
 ## Branches
 
-`main` : le code. `captures` : résultats du dernier essai iPhone. `android-apk` : APK public. `reperes`, `donnees`, `choix`, `android-donnees`, `android-essais*` : résultats de calculs, réécrits à chaque passage.
+`main` : le code. `captures` : résultats du dernier essai iPhone. `android-apk` : APK public. `source` : source JSON pour Feather (`apps.json`, IPA non signé, icône), à refaire à la main à chaque version. `reperes`, `donnees`, `choix`, `android-donnees`, `android-essais*` : résultats de calculs, réécrits à chaque passage.
