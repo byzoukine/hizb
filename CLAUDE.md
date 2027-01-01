@@ -42,9 +42,9 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 
 ## État au 1er janvier 2027
 
-- iPhone : version **1.7 (11)**, installée le 28 décembre vers 14 h 38, valable 7 jours : studio, bouton aux couleurs du thème, bouton rafraîchir, animations. Tous les essais sur iPhone simulé réussis.
-- Version **1.9 (13)**, pas encore installée : sauvegarde et restauration des données (الإحصائيات, menu « … »), lecture qui se répare seule, sons du studio gardés, 154 passages de plus d'الدوسري (les plus appréciés, dont les 8 passages عراقية de 1435).
+- iPhone : version **1.9 (13)**, installée le 2 janvier 2027 à 0 h 05, valable 7 jours.
+- Nouveau en 1.8 et 1.9 : sauvegarde et restauration des données (الإحصائيات, menu « … »), lecture qui se répare seule, sons du studio gardés, 154 passages de plus d'الدوسري (les plus appréciés, dont les 8 passages عراقية de 1435).
 - Widget : confirmé sur son iPhone le 28 décembre.
-- **À vérifier avec lui sur son iPhone** : enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
+- **À vérifier avec lui sur son iPhone** : l'erreur de connexion ne revient plus, enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
 - Android : terminé, dans `android/`, indépendant de l'iPhone.
 - Studio d'enregistrement : codé, voir `docs/STUDIO.md`.
