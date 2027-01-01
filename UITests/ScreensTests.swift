@@ -138,4 +138,37 @@ final class ScreensTests: XCTestCase {
         }
         XCTAssertEqual(app.state, .runningForeground)
     }
+
+    /// Sauvegarde dans « Fichiers », changement de thème, puis restauration : le thème d'avant doit revenir.
+    func testBackup() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-iconFollows", "NO"]
+        app.launch(); sleep(3)
+        func theme(_ name: String) { app.buttons["المظهر"].tap(); sleep(1); app.buttons[name].tap(); sleep(1); app.swipeDown(velocity: .fast); sleep(1) }
+        func open() {
+            app.buttons["الإحصائيات"].firstMatch.tap(); sleep(1)
+            app.buttons["خيارات"].firstMatch.tap(); sleep(1); app.buttons["النسخ الاحتياطي والاستعادة"].tap(); sleep(1)
+        }
+        theme("ورق المصحف")
+        open(); try shot("60-donnees")
+        app.buttons.matching(NSPredicate(format: "label == 'إنشاء نسخة احتياطية' OR label == 'تحديث النسخة'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["النسخة محفوظة"].waitForExistence(timeout: 20)); try shot("61-copie")
+        close(app)
+        app.buttons["الختمة"].firstMatch.tap(); sleep(1)
+        theme("سيف وان"); try shot("62-autre-theme")
+        open(); app.buttons["استعادة نسخة"].tap(); sleep(4); try shot("63-fichiers")
+        print("ESSAI fichiers", app.debugDescription)
+        let folder = app.cells.matching(NSPredicate(format: "label CONTAINS 'نسخة احتياطية'")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        folder.tap(); sleep(2); try shot("64-dossier")
+        let go = app.buttons.matching(NSPredicate(format: "label IN {'Open', 'فتح'}")).firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 5)); go.tap(); sleep(2); try shot("65-confirmer")
+        app.alerts.buttons["استعادة"].tap()
+        XCTAssertTrue(app.buttons["إغلاق التطبيق"].waitForExistence(timeout: 20)); try shot("66-pret")
+        app.buttons["إغلاق التطبيق"].tap(); sleep(2)
+        XCTAssertNotEqual(app.state, .runningForeground)
+        app.launch(); sleep(3); try shot("67-restaure")
+        app.buttons["المظهر"].tap(); sleep(1); try shot("68-theme-revenu")
+        XCTAssertTrue(app.buttons["ورق المصحف"].isSelected, "Le thème de la copie doit revenir.")
+    }
 }

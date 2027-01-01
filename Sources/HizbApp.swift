@@ -4,14 +4,16 @@ import SwiftUI
 struct HizbApp: App {
     @StateObject private var library: Library
     @StateObject private var player: Player
-    @StateObject private var studio = StudioStore()
+    @StateObject private var studio: StudioStore
     @Environment(\.scenePhase) private var phase
 
     init() {
+        Backup().apply()
         let l = Library()
         l.startMonitoring()
         _library = StateObject(wrappedValue: l)
         _player = StateObject(wrappedValue: Player(library: l))
+        _studio = StateObject(wrappedValue: StudioStore())
     }
 
     var body: some Scene {

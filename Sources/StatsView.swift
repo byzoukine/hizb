@@ -8,6 +8,7 @@ struct StatsView: View {
     @State private var period = Period.week
     @State private var touched: Int?
     @State private var confirming = false
+    @State private var saving = false
 
     var body: some View {
         let stats = player.stats, s = stats.summary(period)
@@ -48,6 +49,7 @@ struct StatsView: View {
         }
         .scrollIndicators(.hidden)
         .onAppear { withAnimation(still ? nil : .smooth(duration: 0.7)) { grown = true } }
+        .sheet(isPresented: $saving) { BackupView().arabic(theme).presentationDragIndicator(.visible).presentationCornerRadius(28) }
         .alert("تصفير كل الإحصائيات؟", isPresented: $confirming) {
             Button("تصفير", role: .destructive) { withAnimation(still ? nil : .smooth(duration: 0.5)) { player.resetStats() } }
             Button("إلغاء", role: .cancel) {}
@@ -61,6 +63,7 @@ struct StatsView: View {
             Text("الإحصائيات").font(.ruqaa(38))
             Spacer()
             Menu {
+                Button { saving = true } label: { Label("النسخ الاحتياطي والاستعادة", systemImage: "externaldrive") }
                 Button(role: .destructive) { confirming = true } label: { Label("تصفير الإحصائيات", systemImage: "arrow.counterclockwise") }
             } label: {
                 Image(systemName: "ellipsis").font(.title3).foregroundStyle(theme.mut).frame(width: 48, height: 48).contentShape(Rectangle())
