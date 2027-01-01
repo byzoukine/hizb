@@ -89,7 +89,11 @@ final class Player: NSObject, ObservableObject {
     enum Loop: Int { case off, all, one }
 
     let library: Library
-    private let audio = AVPlayer()
+    /// Remplacé quand iOS redémarre son service audio : l'ancien lecteur ne marche alors plus jamais.
+    private var audio = AVPlayer()
+    /// Le lecteur vient d'être remplacé : le son est à rouvrir avant de reprendre.
+    private var stale = false
+    private var lastRevival = Date.distantPast
     private var marks: [Double]?
     private var loading: Task<Void, Never>?
     private var preparing: Task<Void, Never>?
@@ -223,13 +227,19 @@ final class Player: NSObject, ObservableObject {
     /// `strict` : le morceau demandé, ou rien (playlist).
     private func compose(_ wanted: [Piece], hizb: Int, file: URL?, marks: [Double]?, strict: Bool = false) async throws -> (AVPlayerItem, [Span]) {
         // Tilawat à récupérer d'abord ; sans réseau, la récitation les remplace.
-        var plan: [Piece] = []
+        var plan: [Piece] = [], file = file, marks = marks
         let ready = await library.ensure(wanted)
         try Task.checkCancellation()
         if strict && ready.map(\.passage) != wanted.map(\.passage) { throw AppError("تحقق من الاتصال، ثم حاول مرة أخرى.") }
         for piece in ready {
             if piece.passage == nil, let last = plan.last, last.passage == nil, last.to + 1 == piece.from { plan[plan.count - 1].to = piece.to }
             else { plan.append(piece) }
+        }
+        // Une tilawa n'est pas venue et le hizb n'est pas sur l'iPhone : la récitation se télécharge au lieu d'échouer.
+        if file == nil, !strict, plan.contains(where: { $0.passage == nil }) {
+            file = await library.obtain(hizb)
+            try Task.checkCancellation()
+            marks = library.marks(hizb)
         }
         let mix = AVMutableComposition(), precise = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
         let scale: CMTimeScale = 44_100, range = Quran.bounds(hizb)
@@ -380,11 +390,13 @@ final class Player: NSObject, ObservableObject {
                 // Plus rien de l'ancienne lecture ne doit être enregistré à partir d'ici.
                 switching = true
                 self.spans = spans
-                self.marks = marks
+                self.marks = marks ?? library.marks(n)
                 duration = spans.last.map { $0.start + $0.length } ?? 0
                 hizb = n
                 var target = then()
                 if target >= duration - 1 { target = 0 }
+                if audio.status == .failed { audio = AVPlayer() }
+                stale = false
                 audio.automaticallyWaitsToMinimizeStalling = streams
                 audio.replaceCurrentItem(with: item)
                 if target > 0 { await audio.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
@@ -396,6 +408,7 @@ final class Player: NSObject, ObservableObject {
             } catch {
                 guard !Task.isCancelled else { return }
                 if switching { close() }
+                Journal.note("lancement \(key)", error)
                 library.message = "تعذر التشغيل. " + error.localizedDescription
             }
         }
@@ -440,7 +453,7 @@ final class Player: NSObject, ObservableObject {
         return nil
     }
 
-    private func openTrack(_ q: Queue, auto: Bool) {
+    private func openTrack(_ q: Queue, auto: Bool, at start: Double = 0) {
         guard let t = library.track(q.current) else { library.message = "هذا المقطع لم يعد موجودًا."; if auto { close() }; return }
         savePosition(force: true)
         let ready = prepared.flatMap { $0.track == t.id && $0.recitation == library.selectedID ? $0 : nil }
@@ -456,7 +469,7 @@ final class Player: NSObject, ObservableObject {
             loadingKey = t.id
             library.download(n) { [weak self] in
                 guard let self, self.loadingKey == t.id else { return }
-                self.openTrack(q, auto: auto)
+                self.openTrack(q, auto: auto, at: start)
             } failed: { [weak self] in
                 guard let self, self.loadingKey == t.id else { return }
                 self.loadingKey = nil
@@ -472,7 +485,7 @@ final class Player: NSObject, ObservableObject {
             queue = q
             track = t
             inTour = false
-            return 0
+            return start
         }
     }
 
@@ -552,6 +565,7 @@ final class Player: NSObject, ObservableObject {
 
     func play() {
         guard hizb != nil else { return }
+        if stale { reopen(); return }
         try? AVAudioSession.sharedInstance().setActive(true)
         audio.play()
         isPlaying = true
@@ -571,6 +585,39 @@ final class Player: NSObject, ObservableObject {
     }
 
     func toggle() { if isPlaying { pause() } else { play() } }
+
+    /// Un lecteur neuf, comme après un redémarrage de l'app. Le même son se rouvre au même endroit à la prochaine lecture.
+    private func renew() {
+        audio.replaceCurrentItem(with: nil)
+        audio = AVPlayer()
+        audio.automaticallyWaitsToMinimizeStalling = false
+        stale = hizb != nil
+        forgetPrepared()
+    }
+    private func reopen() {
+        guard let n = hizb else { return }
+        let t = time
+        if let q = queue { openTrack(q, auto: false, at: t) } else { open(n, at: t, plan: spans.map(\.piece), inTour: inTour) }
+    }
+
+    /// iOS a redémarré son service audio. Avant la 1.9, toute lecture échouait ensuite jusqu'à la fermeture de l'app.
+    func servicesReset() {
+        Journal.note("service audio redémarré par iOS")
+        let on = isPlaying
+        if on { pause() }
+        renew()
+        if on { lastRevival = Date(); reopen() }
+    }
+
+    /// Le son ouvert ne marche plus : un seul nouvel essai avec un lecteur neuf, puis le message qui dit la bonne cause.
+    func failed(_ error: Error?) {
+        Journal.note("lecture interrompue, en ligne \(library.online)", error)
+        pause()
+        renew()
+        if Date().timeIntervalSince(lastRevival) > 30 { lastRevival = Date(); reopen(); return }
+        library.message = Journal.network(error) || !library.online ? "تعذر التشغيل. تحقق من الاتصال، ثم حاول مرة أخرى."
+            : "تعذر التشغيل بسبب عطل في الصوت. حاول مرة أخرى."
+    }
 
     func seek(to t: Double) {
         guard hizb != nil else { return }
@@ -634,6 +681,7 @@ final class Player: NSObject, ObservableObject {
         audio.replaceCurrentItem(with: nil)
         isPlaying = false
         switching = false
+        stale = false
         hizb = nil
         queue = nil
         track = nil
@@ -742,9 +790,8 @@ final class Player: NSObject, ObservableObject {
 
     private func tick() {
         guard isPlaying, !switching, hizb != nil else { return }
-        if let item = audio.currentItem, item.status == .failed {
-            pause()
-            library.message = "تعذر التشغيل. تحقق من الاتصال، ثم حاول مرة أخرى."
+        if let item = audio.currentItem, item.status == .failed || audio.status == .failed {
+            failed(item.error ?? audio.error)
             return
         }
         if track?.stream != nil {
@@ -826,6 +873,9 @@ final class Player: NSObject, ObservableObject {
         nc.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
             Task { @MainActor in if let self, item != nil, item === self.audio.currentItem { self.finished() } }
+        }
+        nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.servicesReset() }
         }
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt

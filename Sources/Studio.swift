@@ -45,6 +45,7 @@ final class StudioStore: ObservableObject {
             else { try? fm.copyItem(at: index, to: self.folder.appendingPathComponent("takes-\(Int(Date().timeIntervalSince1970)).json")) }
         }
         try? fm.removeItem(at: StudioDesk.folder)
+        if folder == nil { Kept.sweep() }
         recorder.store = self
         recover()
         pack()
@@ -134,6 +135,7 @@ final class StudioStore: ObservableObject {
         takes.removeAll { $0.id == t.id }
         persist()
         try? FileManager.default.removeItem(at: url(of: now))
+        Kept.forget(t.id)
     }
 
     /// Compresse sans perte (ALAC) les prises brutes, l'une après l'autre. En cas d'échec, l'original reste.
@@ -608,6 +610,9 @@ final class Recorder: ObservableObject {
                 guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
                 Task { @MainActor in self?.pause("توقف التسجيل مؤقتًا. اضغط «متابعة» لتكمل.") }
             },
+            nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.finish("انقطع الميكروفون، وتسجيلك محفوظ.") }
+            },
             nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.phase == .on, self.engine?.isRunning != true, !self.revive() else { return }
@@ -615,6 +620,73 @@ final class Recorder: ObservableObject {
                 }
             },
         ]
+    }
+}
+
+/// Dernier son studio de chaque prise, gardé d'une ouverture à l'autre. iOS peut l'effacer si la place manque : il est alors refait.
+struct Kept: Codable {
+    let version: Int
+    let key: String
+    let start: Double
+    let end: Double
+    let studio: String
+    let raw: String
+    let analysis: StudioAnalysis
+
+    static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("StudioSons", isDirectory: true)
+    /// Place maximale de tous les sons gardés.
+    static let limit: Int64 = 2_000_000_000
+    private static func card(_ id: String) -> URL { folder.appendingPathComponent(id + ".json") }
+
+    var render: StudioDesk.Render {
+        StudioDesk.Render(studio: Self.folder.appendingPathComponent(studio), raw: Self.folder.appendingPathComponent(raw), key: key, start: start, end: end)
+    }
+
+    /// Rien si le moteur a changé ou si un fichier manque.
+    static func find(_ id: String) -> Kept? {
+        guard let data = try? Data(contentsOf: card(id)), let k = try? JSONDecoder().decode(Kept.self, from: data), k.version == StudioEngine.version,
+              [k.render.studio, k.render.raw].allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: card(id).path)
+        return k
+    }
+
+    static func save(_ id: String, _ r: StudioDesk.Render, _ a: StudioAnalysis) {
+        let k = Kept(version: StudioEngine.version, key: r.key, start: r.start, end: r.end, studio: r.studio.lastPathComponent, raw: r.raw.lastPathComponent, analysis: a)
+        try? JSONEncoder().encode(k).write(to: card(id), options: .atomic)
+    }
+
+    static func forget(_ id: String) {
+        if let k = find(id) { for u in [k.render.studio, k.render.raw] { try? FileManager.default.removeItem(at: u) } }
+        try? FileManager.default.removeItem(at: card(id))
+    }
+
+    /// Au lancement : efface les calculs interrompus, puis les sons les moins écoutés au-delà de la limite.
+    static func sweep() {
+        let fm = FileManager.default, all = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        func size(_ u: URL) -> Int64 { Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        let cards = all.filter { $0.pathExtension == "json" }.map { u in
+            (u, (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast)
+        }.sorted { $0.1 > $1.1 }
+        var used = Set<String>(), total: Int64 = 0
+        for (u, _) in cards {
+            guard let k = (try? Data(contentsOf: u)).flatMap({ try? JSONDecoder().decode(Kept.self, from: $0) }), k.version == StudioEngine.version else { continue }
+            total += size(k.render.studio) + size(k.render.raw)
+            if total > limit { break }
+            used.formUnion([u.lastPathComponent, k.studio, k.raw])
+        }
+        for u in all where !used.contains(u.lastPathComponent) { try? fm.removeItem(at: u) }
+    }
+}
+
+/// Quelques dizaines de secondes de plus quand l'app passe en arrière-plan, rendues à temps.
+@MainActor
+final class Awake {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.end() } } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 
@@ -647,6 +719,22 @@ final class StudioDesk: ObservableObject {
     private var engine: StudioEngine?
     private var job: Task<Void, Never>?
     private var halt = Halt()
+    /// Pages ouvertes sur cette prise. À zéro, le calcul en cours se termine, puis tout est rendu.
+    var users = 0
+    private static var live: [String: StudioDesk] = [:]
+
+    /// Le calcul d'une prise continue quand on quitte sa page : la rouvrir le retrouve.
+    static func of(_ id: String) -> StudioDesk {
+        if let d = live[id] { return d }
+        let d = StudioDesk()
+        live[id] = d
+        return d
+    }
+    static func release(_ id: String) {
+        guard let d = live[id], d.users <= 0 else { return }
+        live[id] = nil
+        d.close()
+    }
 
     static func key(_ s: StudioSound, _ start: Double, _ end: Double) -> String {
         "\(s.space.rawValue),\(s.amount),\(s.warm),\(s.clear),\(s.clean ?? -1)," + String(format: "%.3f,%.3f", start, end)
@@ -658,12 +746,25 @@ final class StudioDesk: ObservableObject {
         let halt = Halt(), before = job, sound = t.sound ?? StudioSound()
         self.halt = halt
         failure = nil
+        // Déjà calculé lors d'une ouverture précédente : rien à attendre.
+        if engine == nil, let k = Kept.find(t.id) {
+            let cut = t.cut ?? [max(t.silence, k.analysis.start), k.analysis.end]
+            if k.key == Self.key(sound, cut[0], max(cut[1], cut[0] + 0.1)) {
+                analysis = k.analysis
+                if ready?.key != k.key { ready = k.render }
+                progress = nil
+                return
+            }
+        }
         progress = progress ?? 0
         let report: StudioEngine.Progress = { [weak self] p in
             guard try halt.passes(p) else { return }
             Task { @MainActor in if let self, self.halt === halt, self.progress != nil { self.progress = p } }
         }
+        // App quittée pendant le calcul : iOS laisse quelques dizaines de secondes, le reste se fait au retour.
+        let awake = Awake()
         job = Task {
+            defer { awake.end() }
             await before?.value
             if soon { try? await Task.sleep(nanoseconds: 300_000_000) }
             do {
@@ -678,12 +779,14 @@ final class StudioDesk: ObservableObject {
                 let a = engine.analysis, cut = t.cut ?? [max(t.silence, a.start), a.end], start = cut[0], end = max(cut[1], cut[0] + 0.1)
                 let key = Self.key(sound, start, end)
                 if ready?.key != key {
-                    try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+                    try FileManager.default.createDirectory(at: Kept.folder, withIntermediateDirectories: true)
                     let name = UUID().uuidString
-                    let r = Render(studio: Self.folder.appendingPathComponent(name + ".m4a"), raw: Self.folder.appendingPathComponent(name + "-brut.m4a"), key: key, start: start, end: end)
+                    let r = Render(studio: Kept.folder.appendingPathComponent(name + ".m4a"), raw: Kept.folder.appendingPathComponent(name + "-brut.m4a"), key: key, start: start, end: end)
                     try await Task.detached(priority: .userInitiated) { try Self.make(r, engine, sound) { try report(first ? 0.1 + 0.9 * $0 : $0) } }.value
                     if halt.stopped { Self.erase(r); return }
-                    if let old = ready { Self.erase(old) }
+                    let old = ready ?? Kept.find(t.id)?.render
+                    Kept.save(t.id, r, a)
+                    if let old { Self.erase(old) }
                     ready = r
                 }
             } catch is CancellationError {
@@ -712,7 +815,6 @@ final class StudioDesk: ObservableObject {
 
     func close() {
         halt.stop()
-        if let r = ready { Self.erase(r) }
         ready = nil
         progress = nil
         engine = nil
@@ -726,12 +828,14 @@ final class StudioListener: ObservableObject {
     @Published private(set) var time = 0.0
     private var audio: AVAudioPlayer?
     private var start = 0.0
+    private var url: URL?
     private var ticker: Timer?
     var duration: Double { max(0, (audio?.duration ?? start) - start) }
     var ready: Bool { audio != nil }
 
     func open(_ url: URL, from start: Double) {
         self.start = start
+        self.url = url
         audio = try? AVAudioPlayer(contentsOf: url)
         audio?.prepareToPlay()
         audio?.currentTime = start
@@ -750,11 +854,18 @@ final class StudioListener: ObservableObject {
     func toggle() { if playing { pause() } else { play() } }
 
     func play() {
-        guard let audio else { return }
+        guard audio != nil else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         if time >= duration - 0.05 { seek(0) }
-        guard audio.play() else { return }
+        if audio?.play() != true {
+            // iOS a redémarré son service audio : ce lecteur ne marchera plus, un neuf oui.
+            guard let url else { return }
+            let t = time
+            open(url, from: start)
+            seek(t)
+            guard audio?.play() == true else { Journal.note("écoute studio impossible"); return }
+        }
         playing = true
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in

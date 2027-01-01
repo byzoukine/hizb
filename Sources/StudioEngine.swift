@@ -160,12 +160,14 @@ private struct Loudness {
 }
 
 /// Ce que l'analyse a trouvé : bruit de la pièce, timbre de la voix, début et fin.
-struct StudioAnalysis {
+struct StudioAnalysis: Codable {
     fileprivate(set) var noise = [Double](repeating: 0, count: K)
     fileprivate(set) var speech = [Double](repeating: 0, count: K)
     fileprivate(set) var snr = 0.0, start = 0.0, end = 0.0, bandwidth = 0.0, peak = 0.0
     fileprivate(set) var clip = 0
     fileprivate(set) var voiced = false
+    /// Le détail par bande ne sert qu'au moteur, qui le recalcule.
+    private enum CodingKeys: String, CodingKey { case snr, start, end, bandwidth, peak, clip, voiced }
 }
 
 struct StudioResult {
@@ -176,6 +178,8 @@ struct StudioResult {
 /// Une prise ouverte. Garde les étapes déjà calculées : changer la salle ne refait pas le nettoyage.
 final class StudioEngine: @unchecked Sendable {
     typealias Progress = (Double) throws -> Void
+    /// À augmenter quand le son change, pour que les rendus gardés soient refaits.
+    static let version = 1
     let analysis: StudioAnalysis
     private let x: Samples
     private let fft = FFT(N)

@@ -161,6 +161,8 @@ final class Library: ObservableObject {
     // MARK: Tilawat du Dakheel écoutées sans téléchargement
 
     static let remotePrefix = "dk:"
+    /// Essais : un autre serveur, pour simuler une panne.
+    static var otherServer: String?
     /// Taille gardée pour les tilawat récupérées pendant l'écoute.
     static let cacheLimit: Int64 = 1_000_000_000
     struct Cached: Codable { var start: Double; var end: Double; var level: Double; var used: Date }
@@ -257,13 +259,14 @@ final class Library: ObservableObject {
                 continue
             }
             do {
-                let tmp = try await fetchWhole(URL(string: set.base + u + ".mp3")!, timeout: 25)
+                let tmp = try await fetchWhole(URL(string: (Self.otherServer ?? set.base) + u + ".mp3")!, timeout: 25)
                 let sound = try await SoundProfile.measure(tmp)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
                 cache[u] = Cached(start: sound.start, end: sound.end, level: sound.level, used: Date())
                 out.append(piece)
             } catch {
+                Journal.note("tilawa \(u) non récupérée, en ligne \(online)", error)
                 out.append(Piece(passage: nil, from: piece.from, to: piece.to))
             }
         }
@@ -393,14 +396,27 @@ final class Library: ObservableObject {
             }
         }
         defer { ticker.cancel() }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        let (file, response) = try await withTaskCancellationHandler {
-            try await URLSession.shared.download(for: request, delegate: watch)
-        } onCancel: { watch.task?.cancel() }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            try? FileManager.default.removeItem(at: file)
-            throw AppError("الملف غير متوفر الآن.")
+        func get(_ session: URLSession, _ wait: Double) async throws -> URL {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
+            request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            let (file, response) = try await withTaskCancellationHandler {
+                try await session.download(for: request, delegate: watch)
+            } onCancel: { watch.task?.cancel() }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200 else {
+                try? FileManager.default.removeItem(at: file)
+                Journal.note("\(url.lastPathComponent) : réponse \(code)")
+                throw AppError("الملف غير متوفر الآن.")
+            }
+            return file
+        }
+        let file: URL
+        do { file = try await get(.shared, min(timeout, 15)) } catch {
+            // Une connexion restée ouverte peut être morte, après un changement de réseau par exemple : second essai sur une neuve.
+            guard !Task.isCancelled, (error as? URLError)?.code != .notConnectedToInternet else { throw error }
+            let fresh = URLSession(configuration: .ephemeral)
+            defer { fresh.finishTasksAndInvalidate() }
+            file = try await get(fresh, timeout)
         }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + url.pathExtension)
         try FileManager.default.moveItem(at: file, to: tmp)
@@ -668,6 +684,17 @@ final class Library: ObservableObject {
 
     func download(_ hizb: Int, then done: (() -> Void)? = nil, failed: (() -> Void)? = nil) { run([hizb], all: false, done, failed) }
 
+    /// Le fichier d'un hizb de la récitation, téléchargé s'il manque. Rien si c'est impossible.
+    func obtain(_ hizb: Int) async -> URL? {
+        if files[hizb] == nil, downloading == nil, selected.remote != nil {
+            let shown = message
+            await withCheckedContinuation { c in download(hizb, then: { c.resume() }, failed: { c.resume() }) }
+            // L'appelant dit lui-même ce qui ne va pas.
+            if files[hizb] == nil { message = shown }
+        }
+        return files[hizb]
+    }
+
     func downloadAll() { run((1...60).filter { files[$0] == nil }, all: true, nil, nil) }
 
     private func run(_ list: [Int], all: Bool, _ done: (() -> Void)?, _ failed: (() -> Void)?) {
@@ -686,10 +713,11 @@ final class Library: ObservableObject {
                     if id == selectedID { scan() }
                 }
                 finishJob()
-                if id == selectedID { done?() }
+                if id == selectedID { done?() } else { failed?() }
             } catch {
                 let stopped = Task.isCancelled
                 finishJob()
+                if !stopped { Journal.note("téléchargement arrêté", error) }
                 if !stopped { message = "توقف التنزيل. " + error.localizedDescription }
                 failed?()
             }
@@ -771,7 +799,10 @@ final class Library: ObservableObject {
         var attempt = 0
         while true {
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                // Après deux échecs, une connexion neuve.
+                let session = attempt < 2 ? URLSession.shared : URLSession(configuration: .ephemeral)
+                defer { if attempt >= 2 { session.finishTasksAndInvalidate() } }
+                let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse, http.statusCode == 206, data.count == to - from else {
                     throw AppError("الملف غير متوفر الآن.")
                 }

@@ -267,7 +267,8 @@ struct TakeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @StateObject private var listener = StudioListener()
-    @StateObject private var desk = StudioDesk()
+    @StateObject private var desk: StudioDesk
+    @State private var loaded = false
     @State private var page = Page.play
     @State private var name = ""
     @State private var bars: [Float] = []
@@ -284,6 +285,12 @@ struct TakeView: View {
     @State private var shared: Shared?
     @State private var cutting: Passage?
     @State private var failure: String?
+
+    init(id: String, autoplay: Bool = false) {
+        self.id = id
+        self.autoplay = autoplay
+        _desk = StateObject(wrappedValue: StudioDesk.of(id))
+    }
 
     enum Page { case play, sound, verses }
     struct Shared: Identifiable { let url: URL; var id: String { url.path } }
@@ -462,6 +469,7 @@ struct TakeView: View {
         let bad = CharacterSet(charactersIn: "/\\:?*\"<>|").union(.newlines)
         let clean = name.components(separatedBy: bad).joined(separator: "-"), title = clean.isEmpty ? "تلاوة" : clean
         Task {
+            try? FileManager.default.createDirectory(at: StudioDesk.folder, withIntermediateDirectories: true)
             let url = StudioDesk.folder.appendingPathComponent(title + (format == .wav ? ".wav" : ".m4a"))
             do {
                 try await StudioAudio.transcode(r.studio, to: url, format)
@@ -580,10 +588,12 @@ struct TakeView: View {
     // MARK: Vie de la page
 
     private func load() {
-        guard let t = take, !desk.busyOrReady else { return }
+        guard let t = take, !loaded else { return }
+        loaded = true
+        desk.users += 1
         name = t.name
         sound = t.sound ?? StudioSound()
-        cut = t.cut ?? [t.silence, t.silence + t.duration]
+        cut = t.cut ?? desk.analysis.map { [max(t.silence, $0.start), $0.end] } ?? [t.silence, t.silence + t.duration]
         base = cut[0]
         if let p = passage {
             let a = Quran.place(p.from), b = Quran.place(p.to)
@@ -592,7 +602,9 @@ struct TakeView: View {
             let a = Quran.place(Quran.bounds(player.tour.hizb).lowerBound)
             surahs = [a.surah, a.surah]; ayahs = [a.ayah, min(a.ayah + 9, Quran.ayahCounts[a.surah - 1])]
         }
-        desk.prepare(studio.url(of: t), t)
+        // Calcul commencé lors d'une visite précédente : il continue, ou il est déjà là.
+        if let r = desk.ready { install(r) }
+        if desk.progress == nil { desk.prepare(studio.url(of: t), t) }
     }
 
     private func refresh() { if let t = take { desk.prepare(studio.url(of: t), t, soon: true) } }
@@ -622,19 +634,22 @@ struct TakeView: View {
         if let t = take, let p = passage { library.renamePassage(p.id, t.name) }
     }
 
-    /// En partant, le morceau de مقاطعي reçoit les derniers réglages.
+    /// En partant, le calcul se termine pour la prochaine écoute, et le morceau de مقاطعي reçoit les derniers réglages.
     private func leave() {
         listener.pause()
         rename()
         let desk = desk, studio = studio, library = library, player = player, id = id
-        guard let p = passage else { return desk.close() }
+        guard loaded else { return }
+        loaded = false
+        desk.users -= 1
         Task {
             await desk.settle()
-            if let r = desk.ready, studio.takes.first(where: { $0.id == id })?.mixed != r.key {
+            if desk.users == 0, let p = studio.takes.first(where: { $0.id == id }).flatMap({ studio.passage(of: $0, in: library) }), let r = desk.ready, studio.takes.first(where: { $0.id == id })?.mixed != r.key {
                 do { try await studio.publish(id, r, from: p.from, to: p.to, library: library, player: player) }
                 catch { studio.message = "تعذر تحديث المقطع في مقاطعي. افتح التسجيل مرة أخرى." }
             }
-            desk.close()
+            StudioDesk.release(id)
+            if !studio.takes.contains(where: { $0.id == id }) { Kept.forget(id) }
         }
     }
 }
