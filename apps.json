@@ -17,20 +17,20 @@
       "category": "other",
       "versions": [
         {
-          "version": "1.9",
-          "buildVersion": "13",
+          "version": "1.10",
+          "buildVersion": "14",
           "date": "2027-01-02",
-          "localizedDescription": "تلاوات جديدة للشيخ ياسر الدوسري، واستئناف التشغيل بعد الأعطال، وحفظ صوت الاستوديو.",
-          "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
-          "size": 4230100,
+          "localizedDescription": "استعادة النسخة الاحتياطية دون اختيار مجلد، واختيار الملفات يعمل مع Feather.",
+          "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb-1.10.ipa",
+          "size": 4243382,
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.9",
+      "version": "1.10",
       "versionDate": "2027-01-02",
-      "versionDescription": "تلاوات جديدة للشيخ ياسر الدوسري، واستئناف التشغيل بعد الأعطال، وحفظ صوت الاستوديو.",
-      "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb.ipa",
-      "size": 4230100,
+      "versionDescription": "استعادة النسخة الاحتياطية دون اختيار مجلد، واختيار الملفات يعمل مع Feather.",
+      "downloadURL": "https://raw.githubusercontent.com/byzoukine/hizb/source/Hizb-1.10.ipa",
+      "size": 4243382,
       "appPermissions": {
         "entitlements": [
           "com.apple.security.application-groups"
