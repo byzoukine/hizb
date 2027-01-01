@@ -55,4 +55,6 @@ Codé le 28 décembre 2026 (app 1.7). Code : `Studio.swift`, `StudioEngine.swift
 - Dans مقاطعي, le rendu est en AAC 320 kbit/s. Changer le son ou la coupe met à jour ce morceau en fermant la page, avec le même identifiant, donc sans perdre favoris ni débuts de hizb.
 - Supprimer une prise du studio ne supprime pas le morceau déjà mis dans مقاطعي.
 - الصدى في السماعة : réverbération d'iOS, au casque filaire seulement. Elle ne va pas dans l'enregistrement.
+- **Son gardé** (1.9) : chaque rendu reste dans `Caches/StudioSons` avec sa fiche (prise, coupe, réglages, version du moteur), 2 Go au maximum, les plus anciens s'effacent. Rouvrir une prise ne recalcule rien. Changer le moteur : augmenter `StudioEngine.version`.
+- Un calcul commencé continue si on quitte la page (`StudioDesk.of`), et un moment quand l'app passe à l'arrière-plan (`Awake`).
 - Le moteur garde ses étapes sur le disque : il faut environ 3 fois la taille brute (700 Mo par heure et par étape), sinon un message le dit.

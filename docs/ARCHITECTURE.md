@@ -21,6 +21,7 @@ SwiftUI, iOS 17+, iPhone, portrait. Projet généré par XcodeGen depuis `projec
 | `PlayerView.swift` | lecteur plein écran |
 | `Player.swift` | moteur : plan, assemblage `AVMutableComposition`, enchaînement sans coupure (élément suivant préparé d'avance), playlists, écran verrouillé, widget |
 | `Library.swift` | fichiers, téléchargements, collections (Haram, Dakheel, القطامي), cache, morceaux ajoutés, favoris |
+| `Journal.swift` | pannes notées dans « سجل الأعطال.txt », petit et plafonné |
 | `Playlists.swift` / `PlaylistsView.swift` | القطامي, `Track`, `Playlist`, clés / onglet القوائم, cœur |
 | `PassagesView.swift` | onglet تعديل : tirage, collections, مقاطعي, ajout d'un MP3 |
 | `CutsView.swift` | بدايات الأحزاب : l'utilisateur donne l'instant de chaque hizb, l'app estime puis cale sur le silence (±0,7 s) |

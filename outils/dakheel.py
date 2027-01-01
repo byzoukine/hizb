@@ -341,6 +341,8 @@ def tranches(part, parts):
             continue
         d = get(url)
         T = trames(d)
+        if any(m in d[T[0][1]: T[1][1]] for m in (b"Xing", b"Info", b"VBRI")):
+            T = T[1:]  # cette première trame annonce la durée de la nuit entière
         ts = [t for t, _ in T]
         for x in par[url]:
             i0, i1 = max(0, bisect.bisect_right(ts, x["a"]) - 1), min(len(T) - 1, bisect.bisect_left(ts, x["b"]))

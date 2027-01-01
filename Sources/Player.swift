@@ -495,7 +495,7 @@ final class Player: NSObject, ObservableObject {
         }
         guard library.online else { throw AppError("لا يوجد اتصال بالإنترنت.") }
         // Sourate entière lue en ligne, sans attendre son téléchargement.
-        let item = AVPlayerItem(asset: AVURLAsset(url: library.url(of: p)))
+        let item = AVPlayerItem(asset: AVURLAsset(url: library.url(of: p), options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]))
         item.preferredForwardBufferDuration = 60
         return (item, [Span(piece: t.pieces[0], start: 0, length: p.end)])
     }

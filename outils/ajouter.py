@@ -23,7 +23,7 @@ for u, c in {"taraweeh-3038": {641: 2309.0}, "taraweeh-3041": {900: 1017.5}, "ta
              "taraweeh-3045": {1365: 36.0}, "taraweeh-3046": {1557: 1893.0}}.items():
     COUPES.setdefault(u, {}).update(c)
 # Le contrôle automatique les croyait fausses ; relues, elles commencent et finissent au bon verset.
-RELUES = {"taraweeh-102.1", "taraweeh-122.0", "taraweeh-3044.3", "taraweeh-3057.1", "taraweeh-3057.2", "taraweeh-3057.11"}
+RELUES = {"taraweeh-102.1", "taraweeh-122.0", "taraweeh-3044.3", "taraweeh-3046.0", "taraweeh-3046.1", "taraweeh-3057.1", "taraweeh-3057.2", "taraweeh-3057.11"}
 
 
 def lieu(x):

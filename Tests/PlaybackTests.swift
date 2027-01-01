@@ -375,13 +375,18 @@ final class PlaybackTests: XCTestCase {
         XCTAssertFalse(parts.isEmpty)
         for r in parts { XCTAssertEqual(r.bytes?.count, r.sz, r.u); XCTAssertEqual(r.runs.count, 1, r.u); XCTAssertTrue(set.url(r).lastPathComponent.hasSuffix(".mp3")) }
         XCTAssertEqual(Set(set.items.map(\.u)).count, set.items.count, "Un identifiant par tilawa.")
-        let item = parts.min { $0.sz < $1.sz }!, library = Library(), run = item.runs[0]
+        // La plus petite, et une part d'une nuit à débit variable : sa durée ne se devine pas d'après son début.
+        for item in [parts.min { $0.sz < $1.sz }!, try XCTUnwrap(set.byID["taraweeh-3056.1"])] { try await part(item) }
+    }
+
+    private func part(_ item: Recording) async throws {
+        let library = Library(), run = item.runs[0]
         let id = Library.remotePrefix + item.u + ":0"
         let out = await library.ensure([Piece(passage: id, from: run.from, to: run.to)])
         XCTAssertEqual(out.first?.passage, id, "La part n'est pas arrivée.")
         let file = library.url(of: try XCTUnwrap(library.passage(id)))
         XCTAssertEqual(try Data(contentsOf: file).count, item.sz)
-        let length = try await AVURLAsset(url: file).load(.duration).seconds
+        let length = try await AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration).seconds
         print("ESSAI part \(item.u) : \(item.sz) octets, \(length) s, passage \(run.start)–\(run.end)")
         XCTAssertGreaterThan(length, run.end - 1); XCTAssertLessThan(length, run.end + 8)
     }

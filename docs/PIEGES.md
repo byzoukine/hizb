@@ -17,6 +17,9 @@
 - `testDownloadPlayAndPassage` a mesuré une fois un raccord lent (9,6 s au lieu de 6) sur une machine chargée ; 6 répétitions sur 6 bonnes ensuite. Pour répéter un essai : ajouter `-test-iterations 6` à `seulement`.
 - Un test peut hériter de l'état laissé par le précédent.
 
+- Dans une page qui défile, ne pas toucher un élément caché sous le menu du bas : XCUITest touche alors le menu. Défiler avant.
+- Python sous Windows : `PYTHONUTF8=1`, sinon les fichiers arabes ne se lisent pas.
+
 ## Installation
 
 - Compte Apple gratuit : l'app expire au bout de 7 jours. Expirée, elle ne s'ouvre plus mais **garde ses données**. Réinstaller par-dessus la débloque.
@@ -32,6 +35,8 @@
 - S'il affiche « افتح التطبيق » même après ouverture de l'app, aucun canal ne passe.
 
 ## Lecture
+
+- « تعذر الاتصال » à chaque lecture jusqu'à relancer l'app : ce message s'affichait pour **toute** panne. Cause la plus probable, non prouvée sur son iPhone : iOS avait redémarré ses services audio, et l'ancien `AVPlayer` ne marche plus jamais après. Depuis la 1.9, `Player` en refait un (`servicesReset`, `failed`), et les pannes sont notées dans « سجل الأعطال.txt » (Fichiers). Pour reproduire : Réglages > Développeur > Reset Media Services.
 
 - Garder les fichiers source en vie pendant l'assemblage de la composition, sinon la lecture ne démarre pas.
 - Les repères de versets de Quran.com pour Ad-Dossari sont parfois décalés : ils ont été recalés sur les silences (`outils/reperes.py`).
