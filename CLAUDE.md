@@ -43,6 +43,7 @@ Si `Sources/` est absent, ou à la toute première session : suivre `prive/COMME
 ## État au 1er janvier 2027
 
 - iPhone : version **1.9 (13)**, installée le 2 janvier 2027 à 0 h 05, valable 7 jours.
+- Version **1.10 (14)** dans la source Feather depuis le 2 janvier : restauration sans choisir de dossier, choix de fichiers compatible avec Feather. Essais complets réussis.
 - Nouveau en 1.8 et 1.9 : sauvegarde et restauration des données (الإحصائيات, menu « … »), lecture qui se répare seule, sons du studio gardés, 154 passages de plus d'الدوسري (les plus appréciés, dont les 8 passages عراقية de 1435).
 - Widget : confirmé sur son iPhone le 28 décembre.
 - **À vérifier avec lui sur son iPhone** : l'erreur de connexion ne revient plus, enregistrement au vrai micro, écran verrouillé pendant une prise, écho au casque filaire, son à l'oreille.
