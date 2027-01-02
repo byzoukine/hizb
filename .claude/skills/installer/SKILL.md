@@ -1,20 +1,16 @@
 ---
 name: installer
-description: Compiler l'app iPhone Hizb et l'installer sur l'iPhone par-dessus la version actuelle avec Sideloadly, sans perdre les données. À utiliser quand l'utilisateur demande d'installer, de mettre à jour ou de renouveler l'app.
+description: Compiler l'app iPhone Hizb et la publier dans sa source Feather, d'où il l'installe par-dessus la version actuelle sans perdre les données. À utiliser quand l'utilisateur demande d'installer, de mettre à jour ou de renouveler l'app.
 ---
 
-Lire d'abord `CLAUDE.local.md` : identifiant exact de l'app, compte, réglages. S'il est absent, s'arrêter et demander.
+Depuis le 2 janvier 2027, tout passe par Feather. Sideloadly ne sert plus (ancien mode d'emploi : historique git de ce fichier).
 
 1. Nouvelle version : augmenter les deux numéros aux deux endroits de `project.yml`, commit, push.
-2. Attendre « Compiler l'app » : `gh run list -w build.yml -L 1`, puis `gh run watch <id>`.
-3. `gh run download <id> -n Hizb -D telechargements/ipa`. Vérifier que la date et la version sont les bonnes.
-4. Copier l'IPA dans le dossier Téléchargements sous `Hizb-X.Y.ipa`, avec un numéro **plus grand que tous les autres** : la tâche de renouvellement prend le plus élevé.
-5. Lui demander de brancher l'iPhone en USB et de le garder déverrouillé.
-6. Dans Sideloadly (avec le contrôle de l'ordinateur s'il est activé, sinon en le guidant pas à pas) :
-   - choisir l'IPA, vérifier l'iPhone et le compte ;
-   - Advanced Options : « Use automatic bundle ID » **décoché**, identifiant de `CLAUDE.local.md` ;
-   - bouton AutoRefresh actif, puis Start, environ 45 s.
-7. Réussi si le journal dit « Custom BundleID is set, will not mangle », « InstallComplete » et « Done. ».
-8. Lui demander d'ouvrir l'app et de vérifier que sa khatma est là.
+2. Attendre « Compiler l'app » : `gh run list -w build.yml -L 1`, puis `gh run watch <id>`. Lire aussi les essais.
+3. `gh run download <id> -n Hizb -D telechargements/ipa`. Vérifier la version et que l'identifiant est resté `ch.byzoukine.hizb`.
+4. Branche `source`, dans une copie à part du dépôt : y mettre `Hizb-X.Y.ipa` (un nouveau nom à chaque version, GitHub garde l'ancien fichier plusieurs minutes), retirer le précédent, mettre à jour `apps.json` (version, buildVersion, date, texte en arabe, taille, adresse, aux deux endroits), pousser.
+5. Télécharger l'IPA par son adresse publique et la comparer à l'original.
+6. Lui donner les étapes : Feather, Sources, tirer pour rafraîchir, **Get**, puis Library, **Sign**, **Install**. Même certificat, identifiant inchangé, ne pas retirer les extensions (le widget), ne pas supprimer l'app avant.
+7. Lui demander d'ouvrir l'app et de vérifier que sa khatma est là.
 
-**Interdit** : supprimer l'app de l'iPhone, changer d'identifiant, taper un mot de passe ou un code à sa place, révoquer un certificat qui n'est pas celui de Sideloadly ou iloader. Au moindre doute, s'arrêter.
+**Interdit** : lui faire supprimer l'app, changer d'identifiant, demander son certificat ou son mot de passe, taper un mot de passe ou un code à sa place. Au moindre doute, s'arrêter.
